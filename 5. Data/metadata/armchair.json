@@ -1,0 +1,35 @@
+{
+  "id": "armchair",
+  "name": "Ghe don thu gian",
+  "category": "chair",
+  "model_glb": "processed_models/armchair.glb",
+  "model_obj": "processed_models/armchair.obj",
+  "real_dimensions_m": {
+    "w": 0.88,
+    "h": 0.82,
+    "l": 0.84
+  },
+  "obb_local": {
+    "center": [
+      0.0,
+      0.41,
+      -0.0
+    ],
+    "half_extents": [
+      0.44,
+      0.41,
+      0.42
+    ]
+  },
+  "allowed_support_types": [
+    "HorizontalUp"
+  ],
+  "clearance_front_m": 0.5,
+  "mesh_stats": {
+    "raw_triangles": 18752,
+    "decimated_triangles": 5000,
+    "reduction_percent": 73.34,
+    "qem_time_ms": 4277.56,
+    "max_quadric_error": 0.0
+  }
+}

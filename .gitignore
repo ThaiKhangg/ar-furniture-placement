@@ -1,0 +1,20 @@
+# Unity generated folders
+6. Source code/unity_ar_furniture/[Ll]ibrary/
+6. Source code/unity_ar_furniture/[Tt]emp/
+6. Source code/unity_ar_furniture/[Oo]bj/
+6. Source code/unity_ar_furniture/[Ll]ogs/
+6. Source code/unity_ar_furniture/[Uu]ser[Ss]ettings/
+6. Source code/unity_ar_furniture/[Mm]emory[Cc]aptures/
+6. Source code/unity_ar_furniture/Recordings/
+6. Source code/unity_ar_furniture/.utmp/
+6. Source code/unity_ar_furniture/*.csproj
+6. Source code/unity_ar_furniture/*.sln
+6. Source code/unity_ar_furniture/*_BurstDebugInformation_DoNotShip/
+
+# Python & OS
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db

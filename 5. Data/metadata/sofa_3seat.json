@@ -1,0 +1,35 @@
+{
+  "id": "sofa_3seat",
+  "name": "Sofa 3 cho ngoi",
+  "category": "sofa",
+  "model_glb": "processed_models/sofa_3seat.glb",
+  "model_obj": "processed_models/sofa_3seat.obj",
+  "real_dimensions_m": {
+    "w": 2.2,
+    "h": 0.85,
+    "l": 0.9
+  },
+  "obb_local": {
+    "center": [
+      -0.0,
+      0.425,
+      -0.0
+    ],
+    "half_extents": [
+      1.1,
+      0.425,
+      0.45
+    ]
+  },
+  "allowed_support_types": [
+    "HorizontalUp"
+  ],
+  "clearance_front_m": 0.6,
+  "mesh_stats": {
+    "raw_triangles": 18112,
+    "decimated_triangles": 6000,
+    "reduction_percent": 66.87,
+    "qem_time_ms": 3664.53,
+    "max_quadric_error": 0.0
+  }
+}

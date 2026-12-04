@@ -1,0 +1,4 @@
+mode,total_attempts,confirmed_valid,confirmed_violations,blocked_attempts,auto_snapped,collision_oob_rate_pct,first_try_valid_placement_pct,avg_solver_ms,max_solver_ms
+BaselineA,140,30,110,0,0,78.57,21.43,0.307,0.717
+ProposedB,140,51,0,89,0,0.0,36.43,0.162,1.471
+ProposedC,140,95,0,45,56,0.0,67.86,2.762,23.469

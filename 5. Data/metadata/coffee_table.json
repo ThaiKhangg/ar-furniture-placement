@@ -1,0 +1,35 @@
+{
+  "id": "coffee_table",
+  "name": "Ban tra phong khach",
+  "category": "table",
+  "model_glb": "processed_models/coffee_table.glb",
+  "model_obj": "processed_models/coffee_table.obj",
+  "real_dimensions_m": {
+    "w": 1.2,
+    "h": 0.45,
+    "l": 0.65
+  },
+  "obb_local": {
+    "center": [
+      -0.0,
+      0.225,
+      0.0
+    ],
+    "half_extents": [
+      0.6,
+      0.225,
+      0.325
+    ]
+  },
+  "allowed_support_types": [
+    "HorizontalUp"
+  ],
+  "clearance_front_m": 0.45,
+  "mesh_stats": {
+    "raw_triangles": 14960,
+    "decimated_triangles": 5000,
+    "reduction_percent": 66.58,
+    "qem_time_ms": 2375.2,
+    "max_quadric_error": 0.0
+  }
+}

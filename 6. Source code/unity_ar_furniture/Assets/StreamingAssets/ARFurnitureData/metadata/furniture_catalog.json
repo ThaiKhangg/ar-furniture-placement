@@ -1,0 +1,215 @@
+{
+  "version": "1.0",
+  "items": [
+    {
+      "id": "sofa_3seat",
+      "name": "Sofa 3 cho ngoi",
+      "category": "sofa",
+      "model_glb": "processed_models/sofa_3seat.glb",
+      "model_obj": "processed_models/sofa_3seat.obj",
+      "real_dimensions_m": {
+        "w": 2.2,
+        "h": 0.85,
+        "l": 0.9
+      },
+      "obb_local": {
+        "center": [
+          -0.0,
+          0.425,
+          -0.0
+        ],
+        "half_extents": [
+          1.1,
+          0.425,
+          0.45
+        ]
+      },
+      "allowed_support_types": [
+        "HorizontalUp"
+      ],
+      "clearance_front_m": 0.6,
+      "mesh_stats": {
+        "raw_triangles": 18112,
+        "decimated_triangles": 6000,
+        "reduction_percent": 66.87,
+        "qem_time_ms": 3664.53,
+        "max_quadric_error": 0.0
+      }
+    },
+    {
+      "id": "coffee_table",
+      "name": "Ban tra phong khach",
+      "category": "table",
+      "model_glb": "processed_models/coffee_table.glb",
+      "model_obj": "processed_models/coffee_table.obj",
+      "real_dimensions_m": {
+        "w": 1.2,
+        "h": 0.45,
+        "l": 0.65
+      },
+      "obb_local": {
+        "center": [
+          -0.0,
+          0.225,
+          0.0
+        ],
+        "half_extents": [
+          0.6,
+          0.225,
+          0.325
+        ]
+      },
+      "allowed_support_types": [
+        "HorizontalUp"
+      ],
+      "clearance_front_m": 0.45,
+      "mesh_stats": {
+        "raw_triangles": 14960,
+        "decimated_triangles": 5000,
+        "reduction_percent": 66.58,
+        "qem_time_ms": 2375.2,
+        "max_quadric_error": 0.0
+      }
+    },
+    {
+      "id": "armchair",
+      "name": "Ghe don thu gian",
+      "category": "chair",
+      "model_glb": "processed_models/armchair.glb",
+      "model_obj": "processed_models/armchair.obj",
+      "real_dimensions_m": {
+        "w": 0.88,
+        "h": 0.82,
+        "l": 0.84
+      },
+      "obb_local": {
+        "center": [
+          0.0,
+          0.41,
+          -0.0
+        ],
+        "half_extents": [
+          0.44,
+          0.41,
+          0.42
+        ]
+      },
+      "allowed_support_types": [
+        "HorizontalUp"
+      ],
+      "clearance_front_m": 0.5,
+      "mesh_stats": {
+        "raw_triangles": 18752,
+        "decimated_triangles": 5000,
+        "reduction_percent": 73.34,
+        "qem_time_ms": 4277.56,
+        "max_quadric_error": 0.0
+      }
+    },
+    {
+      "id": "tv_cabinet",
+      "name": "Ke TV phong khach",
+      "category": "cabinet",
+      "model_glb": "processed_models/tv_cabinet.glb",
+      "model_obj": "processed_models/tv_cabinet.obj",
+      "real_dimensions_m": {
+        "w": 1.8,
+        "h": 0.52,
+        "l": 0.44
+      },
+      "obb_local": {
+        "center": [
+          -0.0,
+          0.26,
+          0.0
+        ],
+        "half_extents": [
+          0.9,
+          0.26,
+          0.22
+        ]
+      },
+      "allowed_support_types": [
+        "HorizontalUp"
+      ],
+      "clearance_front_m": 0.5,
+      "mesh_stats": {
+        "raw_triangles": 14528,
+        "decimated_triangles": 5000,
+        "reduction_percent": 65.58,
+        "qem_time_ms": 4218.15,
+        "max_quadric_error": 0.0
+      }
+    },
+    {
+      "id": "dining_table",
+      "name": "Ban an 4 cho",
+      "category": "table",
+      "model_glb": "processed_models/dining_table.glb",
+      "model_obj": "processed_models/dining_table.obj",
+      "real_dimensions_m": {
+        "w": 1.4,
+        "h": 0.75,
+        "l": 0.85
+      },
+      "obb_local": {
+        "center": [
+          -0.0,
+          0.375,
+          0.0
+        ],
+        "half_extents": [
+          0.7,
+          0.375,
+          0.425
+        ]
+      },
+      "allowed_support_types": [
+        "HorizontalUp"
+      ],
+      "clearance_front_m": 0.75,
+      "mesh_stats": {
+        "raw_triangles": 15504,
+        "decimated_triangles": 5500,
+        "reduction_percent": 64.53,
+        "qem_time_ms": 2578.84,
+        "max_quadric_error": 0.0
+      }
+    },
+    {
+      "id": "bookshelf",
+      "name": "Ke sach dung",
+      "category": "shelf",
+      "model_glb": "processed_models/bookshelf.glb",
+      "model_obj": "processed_models/bookshelf.obj",
+      "real_dimensions_m": {
+        "w": 0.8,
+        "h": 1.8,
+        "l": 0.34
+      },
+      "obb_local": {
+        "center": [
+          0.0,
+          0.9,
+          0.0
+        ],
+        "half_extents": [
+          0.4,
+          0.9,
+          0.17
+        ]
+      },
+      "allowed_support_types": [
+        "HorizontalUp"
+      ],
+      "clearance_front_m": 0.55,
+      "mesh_stats": {
+        "raw_triangles": 18656,
+        "decimated_triangles": 5500,
+        "reduction_percent": 70.52,
+        "qem_time_ms": 12891.08,
+        "max_quadric_error": 0.0
+      }
+    }
+  ]
+}

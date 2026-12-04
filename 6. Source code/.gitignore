@@ -1,0 +1,41 @@
+# Unity generated cache and local settings
+unity_ar_furniture/[Ll]ibrary/
+unity_ar_furniture/[Tt]emp/
+unity_ar_furniture/[Oo]bj/
+unity_ar_furniture/[Ll]ogs/
+unity_ar_furniture/[Uu]ser[Ss]ettings/
+unity_ar_furniture/[Mm]emory[Cc]aptures/
+unity_ar_furniture/Recordings/
+unity_ar_furniture/.utmp/
+unity_ar_furniture/.vs/
+unity_ar_furniture/.vscode/
+unity_ar_furniture/ExportedObj/
+unity_ar_furniture/.consulo/
+unity_ar_furniture/*.csproj
+unity_ar_furniture/*.unityproj
+unity_ar_furniture/*.sln
+unity_ar_furniture/*.suo
+unity_ar_furniture/*.tmp
+unity_ar_furniture/*.user
+unity_ar_furniture/*.userprefs
+unity_ar_furniture/*.pidb
+unity_ar_furniture/*.booproj
+unity_ar_furniture/*.svd
+unity_ar_furniture/*.pdb
+unity_ar_furniture/*.mdb
+unity_ar_furniture/*.opendb
+unity_ar_furniture/*.VC.db
+unity_ar_furniture/*_BurstDebugInformation_DoNotShip/
+unity_ar_furniture/*_BackUpThisFolder_ButDontShipItWithYourGame/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# OS files
+.DS_Store
+Thumbs.db
+

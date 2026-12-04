@@ -1,0 +1,35 @@
+{
+  "id": "dining_table",
+  "name": "Ban an 4 cho",
+  "category": "table",
+  "model_glb": "processed_models/dining_table.glb",
+  "model_obj": "processed_models/dining_table.obj",
+  "real_dimensions_m": {
+    "w": 1.4,
+    "h": 0.75,
+    "l": 0.85
+  },
+  "obb_local": {
+    "center": [
+      -0.0,
+      0.375,
+      0.0
+    ],
+    "half_extents": [
+      0.7,
+      0.375,
+      0.425
+    ]
+  },
+  "allowed_support_types": [
+    "HorizontalUp"
+  ],
+  "clearance_front_m": 0.75,
+  "mesh_stats": {
+    "raw_triangles": 15504,
+    "decimated_triangles": 5500,
+    "reduction_percent": 64.53,
+    "qem_time_ms": 2578.84,
+    "max_quadric_error": 0.0
+  }
+}

@@ -1,0 +1,146 @@
+[
+  {
+    "id": "sofa_3seat",
+    "name": "Sofa 3 cho ngoi",
+    "category": "sofa",
+    "raw_file": "sofa_3seat.obj",
+    "source_axis": "Z_UP",
+    "source_unit_scale": 0.01,
+    "target_triangles": 6000,
+    "allowed_support_types": [
+      "HorizontalUp"
+    ],
+    "clearance_front_m": 0.6,
+    "base_color_rgba": [
+      0.34,
+      0.42,
+      0.47,
+      1.0
+    ],
+    "expected_real_dims_m": {
+      "w": 2.2,
+      "h": 0.85,
+      "l": 0.9
+    }
+  },
+  {
+    "id": "coffee_table",
+    "name": "Ban tra phong khach",
+    "category": "table",
+    "raw_file": "coffee_table.obj",
+    "source_axis": "Z_UP",
+    "source_unit_scale": 0.01,
+    "target_triangles": 5000,
+    "allowed_support_types": [
+      "HorizontalUp"
+    ],
+    "clearance_front_m": 0.45,
+    "base_color_rgba": [
+      0.56,
+      0.41,
+      0.28,
+      1.0
+    ],
+    "expected_real_dims_m": {
+      "w": 1.2,
+      "h": 0.45,
+      "l": 0.65
+    }
+  },
+  {
+    "id": "armchair",
+    "name": "Ghe don thu gian",
+    "category": "chair",
+    "raw_file": "armchair.obj",
+    "source_axis": "Z_UP",
+    "source_unit_scale": 0.01,
+    "target_triangles": 5000,
+    "allowed_support_types": [
+      "HorizontalUp"
+    ],
+    "clearance_front_m": 0.5,
+    "base_color_rgba": [
+      0.68,
+      0.54,
+      0.36,
+      1.0
+    ],
+    "expected_real_dims_m": {
+      "w": 0.88,
+      "h": 0.82,
+      "l": 0.84
+    }
+  },
+  {
+    "id": "tv_cabinet",
+    "name": "Ke TV phong khach",
+    "category": "cabinet",
+    "raw_file": "tv_cabinet.obj",
+    "source_axis": "Z_UP",
+    "source_unit_scale": 0.01,
+    "target_triangles": 5000,
+    "allowed_support_types": [
+      "HorizontalUp"
+    ],
+    "clearance_front_m": 0.5,
+    "base_color_rgba": [
+      0.46,
+      0.33,
+      0.23,
+      1.0
+    ],
+    "expected_real_dims_m": {
+      "w": 1.8,
+      "h": 0.52,
+      "l": 0.44
+    }
+  },
+  {
+    "id": "dining_table",
+    "name": "Ban an 4 cho",
+    "category": "table",
+    "raw_file": "dining_table.obj",
+    "source_axis": "Z_UP",
+    "source_unit_scale": 0.01,
+    "target_triangles": 5500,
+    "allowed_support_types": [
+      "HorizontalUp"
+    ],
+    "clearance_front_m": 0.75,
+    "base_color_rgba": [
+      0.62,
+      0.46,
+      0.3,
+      1.0
+    ],
+    "expected_real_dims_m": {
+      "w": 1.4,
+      "h": 0.75,
+      "l": 0.85
+    }
+  },
+  {
+    "id": "bookshelf",
+    "name": "Ke sach dung",
+    "category": "shelf",
+    "raw_file": "bookshelf.obj",
+    "source_axis": "Z_UP",
+    "source_unit_scale": 0.01,
+    "target_triangles": 5500,
+    "allowed_support_types": [
+      "HorizontalUp"
+    ],
+    "clearance_front_m": 0.55,
+    "base_color_rgba": [
+      0.5,
+      0.38,
+      0.27,
+      1.0
+    ],
+    "expected_real_dims_m": {
+      "w": 0.8,
+      "h": 1.8,
+      "l": 0.34
+    }
+  }
+]

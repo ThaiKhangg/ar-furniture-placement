@@ -1,0 +1,63 @@
+{
+  "description": "Bo du lieu phong thu nghiem va chuan xac thuc (Groundtruth) cho do an 5.1",
+  "rooms": [
+    {
+      "room_id": "living_room_std",
+      "name": "Phong khach tieu chuan (4.5m x 5.2m)",
+      "lighting_condition": "normal_daylight",
+      "floor_surface": "ceramic_tile_matte",
+      "floor_y_m": 0.0,
+      "floor_polygon_xz_m": [
+        [-2.25, -2.60],
+        [ 2.25, -2.60],
+        [ 2.25,  2.60],
+        [-2.25,  2.60]
+      ],
+      "tape_measured_groundtruth_segments": [
+        { "id": "L1", "pA_m": [-2.00, 0.0, -2.00], "pB_m": [ 2.00, 0.0, -2.00], "true_length_m": 4.000 },
+        { "id": "L2", "pA_m": [-1.50, 0.0,  0.00], "pB_m": [ 1.50, 0.0,  0.00], "true_length_m": 3.000 },
+        { "id": "L3", "pA_m": [ 0.00, 0.0, -1.20], "pB_m": [ 0.00, 0.0,  1.20], "true_length_m": 2.400 }
+      ],
+      "scenario_items": ["sofa_3seat", "coffee_table", "armchair", "tv_cabinet", "bookshelf"]
+    },
+    {
+      "room_id": "bedroom_compact",
+      "name": "Phong nho / phong ngu hep (3.2m x 3.8m)",
+      "lighting_condition": "warm_indoor_low",
+      "floor_surface": "glossy_tile",
+      "floor_y_m": 0.0,
+      "floor_polygon_xz_m": [
+        [-1.60, -1.90],
+        [ 1.60, -1.90],
+        [ 1.60,  1.90],
+        [-1.60,  1.90]
+      ],
+      "tape_measured_groundtruth_segments": [
+        { "id": "B1", "pA_m": [-1.20, 0.0, -1.50], "pB_m": [ 1.20, 0.0, -1.50], "true_length_m": 2.400 },
+        { "id": "B2", "pA_m": [-1.00, 0.0, -1.00], "pB_m": [-1.00, 0.0,  1.00], "true_length_m": 2.000 }
+      ],
+      "scenario_items": ["sofa_3seat", "coffee_table", "armchair", "bookshelf"]
+    },
+    {
+      "room_id": "l_shaped_studio",
+      "name": "Phong chu L (kiem thu da giac lom)",
+      "lighting_condition": "mixed_window_backlit",
+      "floor_surface": "wood_laminate",
+      "floor_y_m": 0.0,
+      "floor_polygon_xz_m": [
+        [-2.40, -2.20],
+        [ 2.40, -2.20],
+        [ 2.40,  0.40],
+        [ 0.20,  0.40],
+        [ 0.20,  2.20],
+        [-2.40,  2.20]
+      ],
+      "tape_measured_groundtruth_segments": [
+        { "id": "S1", "pA_m": [-2.00, 0.0, -1.80], "pB_m": [ 2.00, 0.0, -1.80], "true_length_m": 4.000 },
+        { "id": "S2", "pA_m": [-2.00, 0.0, -1.80], "pB_m": [-2.00, 0.0,  1.80], "true_length_m": 3.600 }
+      ],
+      "scenario_items": ["sofa_3seat", "coffee_table", "dining_table", "tv_cabinet", "bookshelf"]
+    }
+  ]
+}
+
