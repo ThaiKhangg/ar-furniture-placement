@@ -1,35 +1,63 @@
 {
   "id": "tv_cabinet",
-  "name": "Ke TV phong khach",
+  "name": "Ke TV",
   "category": "cabinet",
+  "polyhaven_id": "ClassicConsole_01",
+  "source_url": "https://polyhaven.com/a/ClassicConsole_01",
+  "license": "CC0 1.0 Universal (Public Domain)",
   "model_glb": "processed_models/tv_cabinet.glb",
   "model_obj": "processed_models/tv_cabinet.obj",
+  "lods": {
+    "lod0_obj": "processed_models/tv_cabinet_lod0.obj",
+    "lod1_obj": "processed_models/tv_cabinet.obj",
+    "lod2_obj": "processed_models/tv_cabinet_lod2.obj",
+    "lod0_triangles": 7566,
+    "lod1_triangles": 6749,
+    "lod2_triangles": 5382
+  },
+  "textures": {
+    "diffuse": "textures/tv_cabinet_diff.jpg",
+    "normal": "textures/tv_cabinet_nor.jpg"
+  },
   "real_dimensions_m": {
-    "w": 1.8,
-    "h": 0.52,
-    "l": 0.44
+    "w": 1.55,
+    "h": 0.9534,
+    "l": 0.5919
   },
   "obb_local": {
     "center": [
-      -0.0,
-      0.26,
+      0.0,
+      0.4767,
       0.0
     ],
     "half_extents": [
-      0.9,
-      0.26,
-      0.22
+      0.775,
+      0.4767,
+      0.296
     ]
   },
   "allowed_support_types": [
     "HorizontalUp"
   ],
-  "clearance_front_m": 0.5,
+  "is_support_surface": true,
+  "against_wall": true,
+  "mass_kg": 30.06,
+  "clearance_m": {
+    "front": 0.65,
+    "back": 0.02,
+    "left": 0.15,
+    "right": 0.15
+  },
+  "clearance_front_m": 0.65,
   "mesh_stats": {
-    "raw_triangles": 14528,
-    "decimated_triangles": 5000,
-    "reduction_percent": 65.58,
-    "qem_time_ms": 4218.15,
-    "max_quadric_error": 0.0
+    "raw_triangles": 7566,
+    "decimated_triangles": 6749,
+    "lod2_triangles": 5382,
+    "reduction_percent": 10.8,
+    "sqrt_delta_max_mm": 2.494,
+    "e_dim_mm": 0.007,
+    "glb_size_kb": 276.7,
+    "qem_time_ms": 327.06,
+    "max_quadric_error": 6.222e-06
   }
 }

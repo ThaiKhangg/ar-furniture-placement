@@ -1,35 +1,63 @@
 {
   "id": "dining_table",
-  "name": "Ban an 4 cho",
+  "name": "Ban an",
   "category": "table",
+  "polyhaven_id": "round_wooden_table_01",
+  "source_url": "https://polyhaven.com/a/round_wooden_table_01",
+  "license": "CC0 1.0 Universal (Public Domain)",
   "model_glb": "processed_models/dining_table.glb",
   "model_obj": "processed_models/dining_table.obj",
+  "lods": {
+    "lod0_obj": "processed_models/dining_table_lod0.obj",
+    "lod1_obj": "processed_models/dining_table.obj",
+    "lod2_obj": "processed_models/dining_table_lod2.obj",
+    "lod0_triangles": 8640,
+    "lod1_triangles": 4047,
+    "lod2_triangles": 2956
+  },
+  "textures": {
+    "diffuse": "textures/dining_table_diff.jpg",
+    "normal": "textures/dining_table_nor.jpg"
+  },
   "real_dimensions_m": {
-    "w": 1.4,
-    "h": 0.75,
-    "l": 0.85
+    "w": 1.1995,
+    "h": 0.8615,
+    "l": 1.1996
   },
   "obb_local": {
     "center": [
-      -0.0,
-      0.375,
-      0.0
+      0.0,
+      0.4307,
+      -0.0001
     ],
     "half_extents": [
-      0.7,
-      0.375,
-      0.425
+      0.5998,
+      0.4307,
+      0.5998
     ]
   },
   "allowed_support_types": [
     "HorizontalUp"
   ],
+  "is_support_surface": true,
+  "against_wall": false,
+  "mass_kg": 52.53,
+  "clearance_m": {
+    "front": 0.75,
+    "back": 0.75,
+    "left": 0.75,
+    "right": 0.75
+  },
   "clearance_front_m": 0.75,
   "mesh_stats": {
-    "raw_triangles": 15504,
-    "decimated_triangles": 5500,
-    "reduction_percent": 64.53,
-    "qem_time_ms": 2578.84,
-    "max_quadric_error": 0.0
+    "raw_triangles": 8640,
+    "decimated_triangles": 4047,
+    "lod2_triangles": 2956,
+    "reduction_percent": 53.16,
+    "sqrt_delta_max_mm": 2.488,
+    "e_dim_mm": 0.47,
+    "glb_size_kb": 184.2,
+    "qem_time_ms": 468.02,
+    "max_quadric_error": 6.191e-06
   }
 }

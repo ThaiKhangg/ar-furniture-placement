@@ -1,35 +1,63 @@
 {
   "id": "coffee_table",
-  "name": "Ban tra phong khach",
+  "name": "Ban tra",
   "category": "table",
+  "polyhaven_id": "CoffeeTable_01",
+  "source_url": "https://polyhaven.com/a/CoffeeTable_01",
+  "license": "CC0 1.0 Universal (Public Domain)",
   "model_glb": "processed_models/coffee_table.glb",
   "model_obj": "processed_models/coffee_table.obj",
+  "lods": {
+    "lod0_obj": "processed_models/coffee_table_lod0.obj",
+    "lod1_obj": "processed_models/coffee_table.obj",
+    "lod2_obj": "processed_models/coffee_table_lod2.obj",
+    "lod0_triangles": 10404,
+    "lod1_triangles": 5324,
+    "lod2_triangles": 3441
+  },
+  "textures": {
+    "diffuse": "textures/coffee_table_diff.jpg",
+    "normal": "textures/coffee_table_nor.jpg"
+  },
   "real_dimensions_m": {
-    "w": 1.2,
-    "h": 0.45,
-    "l": 0.65
+    "w": 1.2006,
+    "h": 0.4078,
+    "l": 0.7587
   },
   "obb_local": {
     "center": [
       -0.0,
-      0.225,
+      0.2039,
       0.0
     ],
     "half_extents": [
-      0.6,
-      0.225,
-      0.325
+      0.6003,
+      0.2039,
+      0.3793
     ]
   },
   "allowed_support_types": [
     "HorizontalUp"
   ],
+  "is_support_surface": true,
+  "against_wall": false,
+  "mass_kg": 19.75,
+  "clearance_m": {
+    "front": 0.45,
+    "back": 0.45,
+    "left": 0.4,
+    "right": 0.4
+  },
   "clearance_front_m": 0.45,
   "mesh_stats": {
-    "raw_triangles": 14960,
-    "decimated_triangles": 5000,
-    "reduction_percent": 66.58,
-    "qem_time_ms": 2375.2,
-    "max_quadric_error": 0.0
+    "raw_triangles": 10404,
+    "decimated_triangles": 5324,
+    "lod2_triangles": 3441,
+    "reduction_percent": 48.83,
+    "sqrt_delta_max_mm": 2.493,
+    "e_dim_mm": 0.614,
+    "glb_size_kb": 243.9,
+    "qem_time_ms": 593.77,
+    "max_quadric_error": 6.215e-06
   }
 }

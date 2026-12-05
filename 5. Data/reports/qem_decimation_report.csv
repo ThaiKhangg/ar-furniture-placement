@@ -1,7 +1,7 @@
-id,raw_verts,raw_tris,dec_verts,dec_tris,reduction_pct,qem_time_ms,dim_error_mm,pivot_y_mm,glb_kb
-sofa_3seat,9072,18112,3016,6000,66.87,3664.53,0.0,0.0,141.98
-coffee_table,7492,14960,2512,5000,66.58,2375.2,0.0,0.0,118.46
-armchair,9363,18752,2515,5000,73.34,4277.56,0.0,0.0,118.52
-tv_cabinet,7211,14528,2490,5000,65.58,4218.15,0.0,0.0,117.94
-dining_table,7766,15504,2764,5500,64.53,2578.84,0.0,0.0,130.21
-bookshelf,9334,18656,2757,5500,70.52,12891.08,0.0,0.0,130.05
+id,name,source_asset,license,raw_triangles,lod1_triangles,lod2_triangles,reduction_pct,sqrt_delta_max_mm,e_dim_mm,glb_kb,qem_time_ms,dim_w_m,dim_h_m,dim_l_m,y_min_m
+sofa_3seat,Sofa 3 cho,sofa_03,CC0,8004,6628,5143,17.19,2.458,0.23,271.3,360.58,2.15,0.8803,0.7285,0.0
+coffee_table,Ban tra,CoffeeTable_01,CC0,10404,5324,3441,48.83,2.493,0.614,243.9,593.77,1.2006,0.4078,0.7587,0.0
+armchair,Ghe don,ArmChair_01,CC0,5626,4470,3045,20.55,2.496,0.753,194.6,252.03,0.7655,0.9604,0.69,0.0
+tv_cabinet,Ke TV,ClassicConsole_01,CC0,7566,6749,5382,10.8,2.494,0.007,276.7,327.06,1.55,0.9534,0.5919,0.0
+dining_table,Ban an,round_wooden_table_01,CC0,8640,4047,2956,53.16,2.488,0.47,184.2,468.02,1.1995,0.8615,1.1996,0.0
+bookshelf,Ke sach,wooden_bookshelf_worn,CC0,10106,1819,1819,82.0,1.812,0.048,137.2,636.6,1.1985,1.8,0.5071,0.0

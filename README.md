@@ -1,35 +1,36 @@
-# Constraint-Aware AR Furniture Placement (Đồ án 5.1 - Đồ họa máy tính K2024)
+# Constraint-Aware AR Furniture Placement (Đồ án 5.1 - Đồ họa máy tính)
 
-Mã nguồn và bộ dữ liệu thử nghiệm cho đề tài **Xây dựng ứng dụng AR hỗ trợ bố trí và trực quan hóa nội thất 3D trong không gian thực** (Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM).
+Mã nguồn và bộ dữ liệu cho đề tài **Xây dựng ứng dụng AR hỗ trợ bố trí và trực quan hóa nội thất 3D trong không gian thực** (Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM).
 
 ## Cấu trúc thư mục
 
-- `5. Data/`: 6 mô hình nội thất 3D thô và sau tiền xử lý QEM (`.obj`, `.glb`), tệp `metadata/furniture_catalog.json`, dữ liệu kiểm thử phòng mẫu (`groundtruth/test_rooms_groundtruth.json`) và báo cáo thống kê (`reports/`).
+- `5. Data/`:
+  - `raw_models/` & `textures/`: 6 mô hình nội thất 3D thật bản quyền **CC0 1.0** từ Poly Haven (`sofa_03`, `CoffeeTable_01`, `ArmChair_01`, `ClassicConsole_01`, `round_wooden_table_01`, `wooden_bookshelf_worn`) kèm 12 ảnh Diffuse/Normal (`512x512`) và `raw_manifest.json` có đủ `source_url` & `license`.
+  - `processed_models/`: 6 mô hình sau chuẩn hóa Unity Y-up, tỷ lệ 1:1 mét, pivot đáy `y = 0` và rút gọn QEM (ngưỡng sai số `sqrt(Delta) <= 2.5 mm`, `e_dim <= 1.0 mm`, 3 mức `LOD0/LOD1/LOD2`, `.obj` có UV và `.glb` nhúng texture).
+  - `metadata/`: `furniture_catalog.json` (schema 2.0) gồm OBB, `clearance_m` 4 phía, `against_wall`, `mass_kg`, `allowed_support_types`.
+  - `reports/`: `qem_decimation_report.csv` (số liệu QEM thật trên 6 model CC0), ảnh preview 3D và `algorithm_benchmark_summary.csv` (**kết quả kiểm thử thuật toán bằng mô phỏng Python**, không phải số đo máy thật).
+  - `real_logs/`: thư mục lưu nhật ký CSV đo trực tiếp trên điện thoại Android thật.
 - `6. Source code/`:
-  - `builds/ARFurniturePlacement.apk`: tệp cài đặt Android build sẵn (~32 MB, ARM64, API 24+, ARCore 6.0.8).
-  - `offline_preprocess/`: mã nguồn Python cài đặt chuẩn hóa hệ trục Y-up, tỷ lệ 1:1 mét, pivot đáy, rút gọn lưới QEM và trích xuất OBB/Metadata.
-  - `unity_ar_furniture/`: dự án Unity 6 (`6000.0.85f2`) gồm 14 script C# (AR Foundation 6.0.8, ARCore 6.0.8, URP), 6 Prefab nội thất và Scene `ARFurnitureDemo.unity`.
-  - `verification_tests/run_verification.py`: bộ kiểm thử tự động các thuật toán tiền xử lý, OBB-SAT 15 trục, biên đa giác sàn, đối đầu 3 chế độ A/B/C và AR Ruler.
+  - `builds/ARFurniturePlacement.apk`: bản cài đặt Android v2 (~35 MB, ARM64, API 24+, ARCore 6.0.8).
+  - `offline_preprocess/`: `download_cc0_furniture.py` và `qem_preprocess.py`.
+  - `unity_ar_furniture/`: dự án Unity 6 (`6000.0.85f2`, 16 script C# gồm `RoomModelBuilder`, `ConstraintPlacementSolver` tách cứng Omega / mềm E + PBD hút tường, `FurniturePlacementController` hỗ trợ chọn lại/kéo bù lệch/xoay tinh/xóa món, `ExperimentMetricsLogger` FPS điều hòa + 1% low 500 khung, `ARRulerController` có chọn mốc groundtruth, và 6 Unit Test C# EditMode đạt 6/6).
+  - `verification_tests/`: `run_verification.py` (kiểm thử thuật toán mô phỏng & kiểm tra tĩnh) và `analyze_real_logs.py` (tổng hợp bảng + vẽ biểu đồ từ CSV máy thật).
 
-## Hướng dẫn chạy thử nhanh
+## Chạy thử nhanh
 
-### 1. Cài trực tiếp lên điện thoại Android (không cần cài Unity)
-1. Tải hoặc lấy tệp `6. Source code/builds/ARFurniturePlacement.apk` chép sang điện thoại Android (Android 7.0+ đã cài *Google Play Services for AR*).
-2. Cho phép cài đặt từ nguồn không xác định và cài đặt ứng dụng **AR Furniture Placement**.
-3. Hoặc cài qua cáp USB (đã bật USB Debugging):
-   ```bash
-   adb install -r "6. Source code/builds/ARFurniturePlacement.apk"
-   ```
-
-### 2. Chạy bộ kiểm thử thuật toán (Python 3.8+ và `numpy`)
+### 1. Cài trực tiếp lên điện thoại Android
+Chép `6. Source code/builds/ARFurniturePlacement.apk` sang điện thoại Android (Android 7.0+, đã cài *Google Play Services for AR*) và cài đặt, hoặc chạy:
 ```bash
-python3 "6. Source code/verification_tests/run_verification.py"
+adb install -r "6. Source code/builds/ARFurniturePlacement.apk"
 ```
 
-### 3. Mở dự án và biên dịch lại trong Unity 6
-1. Clone repository vào đường dẫn **không chứa ký tự tiếng Việt có dấu** (ví dụ `D:\ar-furniture-placement-k2024` hoặc `/tmp/ar-furniture-placement-k2024`) để tránh lỗi đường dẫn của Android Gradle.
-2. Mở **Unity Hub**, cài **Unity 6.0 LTS (`6000.0.85f2`)** kèm module **Android Build Support** (OpenJDK, Android SDK & NDK Tools).
-3. Chọn **Add project from disk** và trỏ vào thư mục `6. Source code/unity_ar_furniture/`.
-4. Chọn menu `AR Furniture -> 3. Build Android APK` (hoặc `File -> Build Profiles -> Android -> Build`).
+### 2. Chạy kiểm thử Python & phân tích log thật
+```bash
+python3 "6. Source code/verification_tests/run_verification.py"
+python3 "6. Source code/verification_tests/analyze_real_logs.py"
+```
 
-Chi tiết từng mô-đun và cách sử dụng các chế độ thử nghiệm A/B/C xem thêm tại `6. Source code/README.md`.
+### 3. Mở trong Unity 6 (`6000.0.85f2`)
+1. Clone repo vào đường dẫn **không có dấu tiếng Việt** (ví dụ `D:\ar-furniture-placement`).
+2. Mở `6. Source code/unity_ar_furniture/` bằng Unity 6.0 LTS (`6000.0.85f2`) kèm *Android Build Support*.
+3. Menu `AR Furniture -> 4. Run C# EditMode Self-Tests` để chạy 6 Unit Test C#, hoặc `AR Furniture -> 3. Build Android APK` để biên dịch lại `.apk`.

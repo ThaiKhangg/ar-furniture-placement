@@ -35,6 +35,7 @@ namespace ARFurniture.Editor
     public static class ARFurnitureSceneBuilder
     {
         private const string ModelsDir = "Assets/Models/ARFurniture";
+        private const string TexturesDir = "Assets/Textures/ARFurniture";
         private const string MaterialsDir = "Assets/Materials/ARFurniture";
         private const string PrefabsDir = "Assets/Prefabs/ARFurniture";
         private const string SettingsDir = "Assets/Settings";
@@ -55,11 +56,13 @@ namespace ARFurniture.Editor
         [MenuItem("AR Furniture/1. Create Prefabs & AR Demo Scene")]
         public static void CreatePrefabsAndDemoScene()
         {
+            EnsureFolder(TexturesDir);
             EnsureFolder(MaterialsDir);
             EnsureFolder(PrefabsDir);
             EnsureFolder(SettingsDir);
             EnsureFolder(ScenesDir);
             AssetDatabase.Refresh();
+            ConfigureImportedNormalMaps();
 
             // 1. Cau hinh URP kem ARBackgroundRendererFeature de hien thi hinh camera AR
             SetupURPWithARBackground();
@@ -130,9 +133,10 @@ namespace ARFurniture.Editor
             esObj.AddComponent<EventSystem>();
             esObj.AddComponent<StandaloneInputModule>();
 
-            // 7. Tao ARFurnitureManager va noi du 7 component he thong
+            // 7. Tao ARFurnitureManager va noi du 8 component he thong (bao gom RoomModelBuilder S)
             GameObject mgrObj = new GameObject("ARFurnitureManager");
             RoomPlaneTracker tracker = mgrObj.AddComponent<RoomPlaneTracker>();
+            RoomModelBuilder roomModel = mgrObj.AddComponent<RoomModelBuilder>();
             ConstraintPlacementSolver solver = mgrObj.AddComponent<ConstraintPlacementSolver>();
             ExperimentModeSwitcher switcher = mgrObj.AddComponent<ExperimentModeSwitcher>();
             ExperimentMetricsLogger logger = mgrObj.AddComponent<ExperimentMetricsLogger>();
@@ -148,9 +152,12 @@ namespace ARFurniture.Editor
             SetSerializedRef(ruler, "raycastManager", raycastManager);
             SetSerializedRef(ruler, "metricsLogger", logger);
 
+            SetSerializedRef(controller, "arCamera", arCam);
             SetSerializedRef(controller, "raycastManager", raycastManager);
             SetSerializedRef(controller, "anchorManager", anchorManager);
+            SetSerializedRef(controller, "occlusionManager", occlusionManager);
             SetSerializedRef(controller, "planeTracker", tracker);
+            SetSerializedRef(controller, "roomModel", roomModel);
             SetSerializedRef(controller, "solver", solver);
             SetSerializedRef(controller, "modeSwitcher", switcher);
             SetSerializedRef(controller, "metricsLogger", logger);
@@ -161,6 +168,7 @@ namespace ARFurniture.Editor
             SetSerializedRef(hud, "modeSwitcher", switcher);
             SetSerializedRef(hud, "metricsLogger", logger);
             SetSerializedRef(hud, "arRuler", ruler);
+            SetSerializedRef(hud, "roomModel", roomModel);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -312,6 +320,8 @@ namespace ARFurniture.Editor
                 urpAsset = UniversalRenderPipelineAsset.Create(rendererData);
                 AssetDatabase.CreateAsset(urpAsset, urpAssetPath);
             }
+            urpAsset.useSRPBatcher = true;
+            EditorUtility.SetDirty(urpAsset);
 
             GraphicsSettings.defaultRenderPipeline = urpAsset;
             int prevQuality = QualitySettings.GetQualityLevel();
@@ -379,6 +389,77 @@ namespace ARFurniture.Editor
             AssetDatabase.SaveAssets();
         }
 
+        private static void ConfigureImportedNormalMaps()
+        {
+            if (!Directory.Exists(TexturesDir)) return;
+            string[] files = Directory.GetFiles(TexturesDir, "*_nor.jpg");
+            foreach (string f in files)
+            {
+                string assetPath = f.Replace("\\", "/");
+                TextureImporter imp = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (imp != null && imp.textureType != TextureImporterType.NormalMap)
+                {
+                    imp.textureType = TextureImporterType.NormalMap;
+                    imp.maxTextureSize = 512;
+                    imp.SaveAndReimport();
+                }
+            }
+        }
+
+        private static Material EnsureContactShadowMaterial()
+        {
+            string texPath = $"{TexturesDir}/contact_shadow.png";
+            if (!File.Exists(texPath))
+            {
+                int sz = 128;
+                Texture2D tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+                for (int y = 0; y < sz; y++)
+                {
+                    float ny = (y / (float)(sz - 1)) * 2f - 1f;
+                    for (int x = 0; x < sz; x++)
+                    {
+                        float nx = (x / (float)(sz - 1)) * 2f - 1f;
+                        // Bong tiep xuc mem dang hinh chu nhat bo tron
+                        float rx = Mathf.Clamp01(1f - Mathf.Pow(Mathf.Abs(nx), 2.4f));
+                        float ry = Mathf.Clamp01(1f - Mathf.Pow(Mathf.Abs(ny), 2.4f));
+                        float alpha = rx * ry * 0.42f;
+                        tex.SetPixel(x, y, new Color(0f, 0f, 0f, alpha));
+                    }
+                }
+                tex.Apply();
+                File.WriteAllBytes(texPath, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(texPath);
+            }
+
+            string matPath = $"{MaterialsDir}/ContactShadow.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            Texture2D shadowTex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (mat == null)
+            {
+                Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Transparent");
+                mat = new Material(sh);
+                if (mat.HasProperty("_Surface"))
+                {
+                    mat.SetFloat("_Surface", 1f);
+                    mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                    mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                    mat.SetInt("_ZWrite", 0);
+                    mat.renderQueue = (int)RenderQueue.Transparent;
+                }
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            if (shadowTex != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", shadowTex);
+                else mat.mainTexture = shadowTex;
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            mat.enableInstancing = true;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
         private static List<GameObject> BuildFurniturePrefabs()
         {
             List<GameObject> result = new List<GameObject>();
@@ -386,36 +467,89 @@ namespace ARFurniture.Editor
             if (catalog == null || catalog.items == null) return result;
 
             Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Material shadowMat = EnsureContactShadowMaterial();
 
             foreach (var item in catalog.items)
             {
                 string objPath = $"{ModelsDir}/{item.id}.obj";
+                string lod2Path = $"{ModelsDir}/{item.id}_lod2.obj";
                 GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(objPath);
+                GameObject lod2Asset = AssetDatabase.LoadAssetAtPath<GameObject>(lod2Path);
+
+                Texture2D diffTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexturesDir}/{item.id}_diff.jpg");
+                Texture2D normTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexturesDir}/{item.id}_nor.jpg");
 
                 string matPath = $"{MaterialsDir}/{item.id}.mat";
                 Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
                 if (mat == null)
                 {
                     mat = new Material(litShader);
-                    Color col = DefaultColors.TryGetValue(item.id, out Color c) ? c : new Color(0.55f, 0.45f, 0.35f, 1f);
-                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
-                    else mat.color = col;
                     AssetDatabase.CreateAsset(mat, matPath);
                 }
+
+                Color fallbackCol = DefaultColors.TryGetValue(item.id, out Color c) ? c : new Color(0.55f, 0.45f, 0.35f, 1f);
+                if (diffTex != null)
+                {
+                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", diffTex);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                    else mat.color = Color.white;
+                }
+                else
+                {
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", fallbackCol);
+                    else mat.color = fallbackCol;
+                }
+
+                if (normTex != null && mat.HasProperty("_BumpMap"))
+                {
+                    mat.SetTexture("_BumpMap", normTex);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.25f);
+                mat.enableInstancing = true;
+                EditorUtility.SetDirty(mat);
 
                 GameObject root = new GameObject(item.id);
                 FurnitureMetadata metaComp = root.AddComponent<FurnitureMetadata>();
                 metaComp.ApplyFromMetadata(item);
 
+                // Gan BoxCollider dung theo OBB de Physics.Raycast chon lai mon da dat
+                BoxCollider bc = root.AddComponent<BoxCollider>();
+                bc.center = metaComp.localCenter;
+                bc.size = metaComp.halfExtents * 2f;
+
                 if (modelAsset != null)
                 {
-                    GameObject visual = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset);
-                    visual.transform.SetParent(root.transform, false);
-                    visual.transform.localPosition = Vector3.zero;
-                    visual.transform.localRotation = Quaternion.identity;
-                    visual.transform.localScale = Vector3.one;
-                    foreach (var r in visual.GetComponentsInChildren<MeshRenderer>())
+                    GameObject lod0Obj = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset);
+                    lod0Obj.name = $"{item.id}_LOD0";
+                    lod0Obj.transform.SetParent(root.transform, false);
+                    lod0Obj.transform.localPosition = Vector3.zero;
+                    lod0Obj.transform.localRotation = Quaternion.identity;
+                    lod0Obj.transform.localScale = Vector3.one;
+                    Renderer[] lod0Renderers = lod0Obj.GetComponentsInChildren<MeshRenderer>();
+                    foreach (var r in lod0Renderers)
                         r.sharedMaterial = mat;
+
+                    if (lod2Asset != null)
+                    {
+                        GameObject lod1Obj = (GameObject)PrefabUtility.InstantiatePrefab(lod2Asset);
+                        lod1Obj.name = $"{item.id}_LOD1";
+                        lod1Obj.transform.SetParent(root.transform, false);
+                        lod1Obj.transform.localPosition = Vector3.zero;
+                        lod1Obj.transform.localRotation = Quaternion.identity;
+                        lod1Obj.transform.localScale = Vector3.one;
+                        Renderer[] lod1Renderers = lod1Obj.GetComponentsInChildren<MeshRenderer>();
+                        foreach (var r in lod1Renderers)
+                            r.sharedMaterial = mat;
+
+                        LODGroup lodGroup = root.AddComponent<LODGroup>();
+                        lodGroup.SetLODs(new[]
+                        {
+                            new LOD(0.20f, lod0Renderers),
+                            new LOD(0.02f, lod1Renderers)
+                        });
+                        lodGroup.RecalculateBounds();
+                    }
                 }
                 else
                 {
@@ -426,6 +560,19 @@ namespace ARFurniture.Editor
                     box.GetComponent<MeshRenderer>().sharedMaterial = mat;
                     Object.DestroyImmediate(box.GetComponent<Collider>());
                 }
+
+                // Them mat phang bong tiep xuc (Shadow-only quad) sat mat san y=0.002m
+                GameObject shadowQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                shadowQuad.name = "ContactShadowPlane";
+                shadowQuad.transform.SetParent(root.transform, false);
+                shadowQuad.transform.localPosition = new Vector3(0f, 0.002f, 0f);
+                shadowQuad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                shadowQuad.transform.localScale = new Vector3(metaComp.halfExtents.x * 2.25f, metaComp.halfExtents.z * 2.25f, 1f);
+                Object.DestroyImmediate(shadowQuad.GetComponent<Collider>());
+                MeshRenderer shadowMr = shadowQuad.GetComponent<MeshRenderer>();
+                shadowMr.sharedMaterial = shadowMat;
+                shadowMr.shadowCastingMode = ShadowCastingMode.Off;
+                shadowMr.receiveShadows = false;
 
                 string prefabPath = $"{PrefabsDir}/{item.id}.prefab";
                 GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);

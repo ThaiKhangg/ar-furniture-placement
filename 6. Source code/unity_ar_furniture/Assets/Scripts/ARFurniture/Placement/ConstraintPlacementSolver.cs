@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Profiling;
 using UnityEngine;
 using ARFurniture.Data;
 using ARFurniture.Geometry;
@@ -11,18 +12,24 @@ namespace ARFurniture.Placement
     {
         public bool IsValid;
         public bool HasCollision;
+        public bool HasVirtualCollision;
+        public bool HasRealObstacleCollision;
         public bool IsOutOfBounds;
         public bool HasSupportViolation;
 
+        // Rang buoc cung (dung de thong ke) & rang buoc mem E
         public float EnergyCol;
         public float EnergyBound;
         public float EnergySupp;
         public float EnergyDist;
+        public float EnergyRel;
+        public float EnergyPref;
         public float TotalEnergy;
 
         public Vector3 SuggestedPosition;
         public Quaternion FinalRotation;
         public bool WasAutoSnapped;
+        public bool WasWallSnapped;
         public float SolveTimeMs;
     }
 
@@ -31,30 +38,46 @@ namespace ARFurniture.Placement
         public int InstanceId;
         public WorldOBB Obb;
         public float ClearanceFrontMeters;
+        public float ClearanceBackMeters;
+        public float ClearanceLeftMeters;
+        public float ClearanceRightMeters;
+        public bool IsRealObstacle;
+        public bool IsWalkway;
     }
 
     /// <summary>
-    /// Cong doan 3 - Thuat toan 3.4:
-    /// Tinh ham nang luong rang buoc E(L, S) = w_col*E_col + w_bound*E_bound + w_supp*E_supp + w_dist*E_dist
-    /// va tim kiem cuc bo goi y vi tri hop le gan nhat (MTV + 2 vong 24 diem) cho Proposed C.
+    /// Cong doan 3 - Thuat toan 3.4 (v2):
+    /// Tach biet rang buoc cung Omega (va cham ao-ao, ao-vung cam/lan di, nam trong B_room, dung be mat do)
+    /// va ham nang luong mem E = sqrt(w_dist*E_dist^2 + w_rel*E_rel^2 + w_pref*E_pref^2).
+    /// Proposed C ket hop chieu PBD (Position-Based projection + hut sat tuong/song song tuong)
+    /// voi lop an toan MTV + quet 24 diem 2 vong va kiem dinh lai Omega bang SAT 15 truc.
     /// </summary>
     public class ConstraintPlacementSolver : MonoBehaviour
     {
-        [Header("Trong so ham nang luong E(L, S) (Muc 3.4.2)")]
-        public float wCol = 10.0f;
-        public float wBound = 10.0f;
-        public float wSupp = 10.0f;
-        public float wDist = 1.0f;
-        public float alphaMove = 0.5f;
+        private static readonly ProfilerMarker s_SolverMarker = new ProfilerMarker("ARFurniture.ConstraintSolver");
 
-        [Header("Tham so kiem tra va tim kiem cuc bo (Thuat toan 3.4)")]
-        [Tooltip("Khoang dem an toan giua 2 mon do khi day MTV (met).")]
+        [Header("Trong so rang buoc mem E (Position-Based Layout Synthesis)")]
+        public float wDist = 20.0f;
+        public float wRel = 15.0f;
+        public float wPref = 1.0f;
+
+        [Header("Trong so phat rang buoc cung (khi danh gia trang thai khong hop le)")]
+        public float wHardPenalty = 150.0f;
+
+        [Header("Tham so kiem tra va toi uu cuc bo / PBD")]
+        [Tooltip("Khoang dem an toan giua 2 mon do khi day MTV / PBD (met).")]
         public float safetyMargin = 0.02f;
 
         [Tooltip("Nguong sai so chieu cao cho phep voi mat san (met).")]
         public float supportHeightTolerance = 0.01f;
 
-        [Tooltip("Hai ban kinh vong tron tim kiem cuc bo (met).")]
+        [Tooltip("Khoang cach toi da de tu dong hut mon against_wall vao sat canh tuong (met).")]
+        public float wallSnapDistance = 0.35f;
+
+        [Tooltip("So vong lap chieu PBD toi da cho Proposed C.")]
+        public int pbdIterations = 8;
+
+        [Tooltip("Hai ban kinh vong tron tim kiem cuc bo du phong (met).")]
         public float[] searchRadii = { 0.15f, 0.30f };
 
         [Tooltip("So huong chia deu tren moi vong (12 huong x 2 vong = 24 ung vien).")]
@@ -63,7 +86,7 @@ namespace ARFurniture.Placement
         private const float HardViolationThreshold = 1e-4f;
 
         /// <summary>
-        /// Danh gia va (neu o Proposed C) toi uu cuc bo vi tri dat mon do theo 3 che do A/B/C.
+        /// Danh gia va (neu o Proposed C) toi uu vi tri/huong dat mon do theo 3 che do A/B/C.
         /// </summary>
         public PlacementEvaluation EvaluatePlacement(
             ExperimentMode mode,
@@ -74,219 +97,350 @@ namespace ARFurniture.Placement
             string hostSurfaceType,
             IReadOnlyList<Vector2> floorPolygonXZ,
             IReadOnlyList<PlacedItemOBB> existingItems,
-            int ignoreInstanceId = -1)
+            int ignoreInstanceId = -1,
+            bool depthClear = true)
         {
-            float tStart = Time.realtimeSinceStartup;
-
-            // Bam mat day mon do xuong mat phang do (y_base = y_floor)
-            Vector3 snappedBase = new Vector3(userTargetPos.x, hostPlaneY, userTargetPos.z);
-
-            // Baseline A: dat tu do theo Raycast, chi ghi nhan trang thai va cham de do Collision Rate
-            PlacementEvaluation initial = EvaluateAtPose(
-                snappedBase, rotation, metadata, hostPlaneY, hostSurfaceType, floorPolygonXZ, existingItems, ignoreInstanceId);
-
-            if (mode == ExperimentMode.BaselineA)
+            using (s_SolverMarker.Auto())
             {
-                initial.SuggestedPosition = snappedBase;
-                initial.FinalRotation = rotation;
-                initial.WasAutoSnapped = false;
-                initial.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
-                return initial;
-            }
+                float tStart = Time.realtimeSinceStartup;
+                Vector3 snappedBase = new Vector3(userTargetPos.x, hostPlaneY, userTargetPos.z);
 
-            // Proposed B: kiem tra rang buoc va tra ve ket qua xanh/do (khong tu dich chuyen)
-            if (mode == ExperimentMode.ProposedB || initial.IsValid)
-            {
-                initial.SuggestedPosition = snappedBase;
-                initial.FinalRotation = rotation;
-                initial.WasAutoSnapped = false;
-                initial.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
-                return initial;
-            }
+                PlacementEvaluation initial = EvaluateAtPose(
+                    snappedBase, rotation, snappedBase, metadata, hostPlaneY, hostSurfaceType,
+                    floorPolygonXZ, existingItems, ignoreInstanceId, depthClear);
 
-            // Proposed C: Thuat toan 3.4 - Thu day nhanh bang MTV / keo vao bien truoc, sau do quet 24 diem
-            PlacementEvaluation best = initial;
-            best.SuggestedPosition = snappedBase;
-            best.FinalRotation = rotation;
-
-            // Buoc 1: Thu day mot buoc theo MTV ngang (neu va cham) va/hoac keo vao bien san (neu vuot bien)
-            Vector3 mtvPos = ComputeQuickCorrection(snappedBase, rotation, metadata, floorPolygonXZ, existingItems, ignoreInstanceId);
-            if ((mtvPos - snappedBase).sqrMagnitude > 1e-6f)
-            {
-                PlacementEvaluation mtvEval = EvaluateAtPose(
-                    mtvPos, rotation, metadata, hostPlaneY, hostSurfaceType, floorPolygonXZ, existingItems, ignoreInstanceId);
-                if (mtvEval.IsValid)
+                if (mode == ExperimentMode.BaselineA)
                 {
-                    mtvEval.SuggestedPosition = mtvPos;
-                    mtvEval.FinalRotation = rotation;
-                    mtvEval.WasAutoSnapped = true;
-                    mtvEval.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
-                    return mtvEval;
+                    initial.SuggestedPosition = snappedBase;
+                    initial.FinalRotation = rotation;
+                    initial.WasAutoSnapped = false;
+                    initial.WasWallSnapped = false;
+                    initial.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
+                    return initial;
                 }
-            }
 
-            // Buoc 2: Quet lan can 2 vong tron dong tam (toi da 24 diem), dung som khi tim thay nghiem hop le o vong gan nhat
-            bool foundValid = false;
-            float bestObjective = float.PositiveInfinity;
-            PlacementEvaluation bestValidEval = initial;
-            Vector3 bestValidPos = snappedBase;
-
-            int dirs = Mathf.Max(4, angularDirections);
-            for (int rIdx = 0; rIdx < searchRadii.Length; rIdx++)
-            {
-                float radius = searchRadii[rIdx];
-                for (int m = 0; m < dirs; m++)
+                if (mode == ExperimentMode.ProposedB)
                 {
-                    float phi = (2f * Mathf.PI * m) / dirs;
-                    Vector3 candPos = new Vector3(
-                        snappedBase.x + radius * Mathf.Cos(phi),
-                        hostPlaneY,
-                        snappedBase.z + radius * Mathf.Sin(phi));
+                    initial.SuggestedPosition = snappedBase;
+                    initial.FinalRotation = rotation;
+                    initial.WasAutoSnapped = false;
+                    initial.WasWallSnapped = false;
+                    initial.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
+                    return initial;
+                }
 
-                    PlacementEvaluation candEval = EvaluateAtPose(
-                        candPos, rotation, metadata, hostPlaneY, hostSurfaceType, floorPolygonXZ, existingItems, ignoreInstanceId);
-
-                    if (candEval.IsValid)
+                // Proposed C: neu mon la against_wall va dang o gan tuong, thu hut sat + xoay song song tuong
+                if (metadata != null && metadata.againstWall && floorPolygonXZ != null && floorPolygonXZ.Count >= 3)
+                {
+                    if (TryComputeWallSnapPose(snappedBase, rotation, metadata, hostPlaneY, floorPolygonXZ,
+                        out Vector3 wallPos, out Quaternion wallRot))
                     {
-                        float moveDist = Vector3.Distance(candPos, snappedBase);
-                        float objective = candEval.TotalEnergy + alphaMove * moveDist;
-                        if (objective < bestObjective)
+                        PlacementEvaluation wallEval = EvaluateAtPose(
+                            wallPos, wallRot, snappedBase, metadata, hostPlaneY, hostSurfaceType,
+                            floorPolygonXZ, existingItems, ignoreInstanceId, depthClear);
+                        if (wallEval.IsValid)
                         {
-                            bestObjective = objective;
+                            wallEval.SuggestedPosition = wallPos;
+                            wallEval.FinalRotation = wallRot;
+                            wallEval.WasAutoSnapped = true;
+                            wallEval.WasWallSnapped = true;
+                            wallEval.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
+                            return wallEval;
+                        }
+                    }
+                }
+
+                if (initial.IsValid)
+                {
+                    initial.SuggestedPosition = snappedBase;
+                    initial.FinalRotation = rotation;
+                    initial.WasAutoSnapped = false;
+                    initial.WasWallSnapped = false;
+                    initial.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
+                    return initial;
+                }
+
+                // Buoc 1 (Proposed C): Chieu PBD nhieu vong (giai va cham + keo vao B_room + hut tuong)
+                Vector3 pbdPos = RunPBDProjection(
+                    snappedBase, rotation, metadata, hostPlaneY, floorPolygonXZ, existingItems, ignoreInstanceId);
+
+                if ((pbdPos - snappedBase).sqrMagnitude > 1e-6f)
+                {
+                    PlacementEvaluation pbdEval = EvaluateAtPose(
+                        pbdPos, rotation, snappedBase, metadata, hostPlaneY, hostSurfaceType,
+                        floorPolygonXZ, existingItems, ignoreInstanceId, depthClear);
+                    if (pbdEval.IsValid)
+                    {
+                        pbdEval.SuggestedPosition = pbdPos;
+                        pbdEval.FinalRotation = rotation;
+                        pbdEval.WasAutoSnapped = true;
+                        pbdEval.WasWallSnapped = false;
+                        pbdEval.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
+                        return pbdEval;
+                    }
+                }
+
+                // Buoc 2 (Lop an toan): Quet 24 diem tren 2 vong tron dong tam quanh vi tri nguoi dung (hoac pbdPos)
+                bool foundValid = false;
+                float bestSoftEnergy = float.PositiveInfinity;
+                PlacementEvaluation bestValidEval = initial;
+                Vector3 bestValidPos = snappedBase;
+
+                int dirs = Mathf.Max(4, angularDirections);
+                for (int rIdx = 0; rIdx < searchRadii.Length; rIdx++)
+                {
+                    float radius = searchRadii[rIdx];
+                    for (int m = 0; m < dirs; m++)
+                    {
+                        float phi = (2f * Mathf.PI * m) / dirs;
+                        Vector3 candPos = new Vector3(
+                            snappedBase.x + radius * Mathf.Cos(phi),
+                            hostPlaneY,
+                            snappedBase.z + radius * Mathf.Sin(phi));
+
+                        PlacementEvaluation candEval = EvaluateAtPose(
+                            candPos, rotation, snappedBase, metadata, hostPlaneY, hostSurfaceType,
+                            floorPolygonXZ, existingItems, ignoreInstanceId, depthClear);
+
+                        if (candEval.IsValid && candEval.TotalEnergy < bestSoftEnergy)
+                        {
+                            bestSoftEnergy = candEval.TotalEnergy;
                             bestValidEval = candEval;
                             bestValidPos = candPos;
                             foundValid = true;
                         }
                     }
+
+                    if (foundValid)
+                        break;
                 }
 
-                // Dung som ngay khi co nghiem hop le o vong gan nhat
                 if (foundValid)
-                    break;
-            }
+                {
+                    bestValidEval.SuggestedPosition = bestValidPos;
+                    bestValidEval.FinalRotation = rotation;
+                    bestValidEval.WasAutoSnapped = true;
+                    bestValidEval.WasWallSnapped = false;
+                    bestValidEval.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
+                    return bestValidEval;
+                }
 
-            if (foundValid)
-            {
-                bestValidEval.SuggestedPosition = bestValidPos;
-                bestValidEval.FinalRotation = rotation;
-                bestValidEval.WasAutoSnapped = true;
-                bestValidEval.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
-                return bestValidEval;
+                // Khong tim duoc vi tri thoa Omega -> bao do va chan dat
+                initial.SuggestedPosition = snappedBase;
+                initial.FinalRotation = rotation;
+                initial.WasAutoSnapped = false;
+                initial.WasWallSnapped = false;
+                initial.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
+                return initial;
             }
-
-            // Khong co vi tri hop le trong ban kinh tim kiem -> giu bao do va chan dat
-            best.WasAutoSnapped = false;
-            best.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
-            return best;
         }
 
         private PlacementEvaluation EvaluateAtPose(
             Vector3 pos,
             Quaternion rot,
+            Vector3 userAnchorPos,
             FurnitureMetadata metadata,
             float hostPlaneY,
             string hostSurfaceType,
             IReadOnlyList<Vector2> floorPolygonXZ,
             IReadOnlyList<PlacedItemOBB> existingItems,
-            int ignoreInstanceId)
+            int ignoreInstanceId,
+            bool depthClear)
         {
             WorldOBB candOBB = OBBTransformHelper.FromPose(pos, rot, metadata.localCenter, metadata.halfExtents);
 
-            // 1. E_col(L): tong do tham nhap va cham OBB-SAT (Thuat toan 3.2)
+            // === PHAN 1: RANG BUOC CUNG OMEGA ===
             float eCol = 0f;
-            bool hasCol = false;
+            bool hasVirtualCol = false;
+            bool hasRealCol = !depthClear;
             float eDist = 0f;
 
             if (existingItems != null)
             {
                 for (int i = 0; i < existingItems.Count; i++)
                 {
-                    if (existingItems[i].InstanceId == ignoreInstanceId)
+                    PlacedItemOBB other = existingItems[i];
+                    if (other.InstanceId == ignoreInstanceId)
                         continue;
 
-                    SATCollisionResult sat = OBBSATCollision.TestOBB(candOBB, existingItems[i].Obb, 0f);
+                    SATCollisionResult sat = OBBSATCollision.TestOBB(candOBB, other.Obb, 0f);
                     if (sat.IsColliding)
                     {
-                        hasCol = true;
+                        if (other.IsRealObstacle || other.IsWalkway)
+                            hasRealCol = true;
+                        else
+                            hasVirtualCol = true;
                         eCol += sat.MinPenetration;
                     }
-                    else
+                    else if (!other.IsWalkway)
                     {
-                        // 4. E_dist(L): rang buoc mem loi di cong nang (clearance_front_m)
-                        float gap = EstimateHorizontalGap(candOBB, existingItems[i].Obb);
-                        float reqClearance = Mathf.Max(metadata.clearanceFrontMeters, existingItems[i].ClearanceFrontMeters);
+                        // Rang buoc mem E_dist: kiem tra khoang ho 4 phia (front/back/left/right)
+                        float gap = EstimateHorizontalGap(candOBB, other.Obb);
+                        float reqClearance = ComputeDirectionalClearance(candOBB, metadata, other);
                         if (gap < reqClearance)
                             eDist += (reqClearance - gap);
                     }
                 }
             }
 
-            // 2. E_bound(L, S): kiem tra 4 goc day trong da giac san B_floor (Thuat toan 3.3)
             float eBound = FloorBoundaryChecker.ComputeBoundaryPenalty(candOBB, floorPolygonXZ, out bool isInside);
 
-            // 3. E_supp(L, S): kiem tra do cao bam san va loai be mat do hop le
             float yBase = candOBB.Center.y - candOBB.HalfExtents.y;
             float heightDiff = Mathf.Abs(yBase - hostPlaneY);
             float eSupp = heightDiff > supportHeightTolerance ? heightDiff : 0f;
-            bool surfaceOk = metadata.AllowsSupport(hostSurfaceType);
-            if (!surfaceOk)
+            if (!metadata.AllowsSupport(hostSurfaceType))
                 eSupp += 1.0f;
 
             bool hasSuppViolation = eSupp > HardViolationThreshold;
-            float totalEnergy = wCol * eCol + wBound * eBound + wSupp * eSupp + wDist * eDist;
+            bool hasAnyCol = hasVirtualCol || hasRealCol;
+            bool isValid = !hasAnyCol && isInside && !hasSuppViolation;
+
+            // === PHAN 2: RANG BUOC MEM E (E_dist, E_rel, E_pref) ===
+            float eRel = ComputeWallRelationEnergy(candOBB, metadata, floorPolygonXZ);
+            Vector2 moveXZ = new Vector2(pos.x - userAnchorPos.x, pos.z - userAnchorPos.z);
+            float ePref = moveXZ.sqrMagnitude;
+
+            float softEnergy = Mathf.Sqrt(
+                wDist * eDist * eDist +
+                wRel * eRel * eRel +
+                wPref * ePref * ePref);
+
+            float totalEnergy = isValid
+                ? softEnergy
+                : softEnergy + wHardPenalty * (eCol + eBound + eSupp + (depthClear ? 0f : 0.25f));
 
             return new PlacementEvaluation
             {
-                IsValid = !hasCol && isInside && !hasSuppViolation,
-                HasCollision = hasCol,
+                IsValid = isValid,
+                HasCollision = hasAnyCol,
+                HasVirtualCollision = hasVirtualCol,
+                HasRealObstacleCollision = hasRealCol,
                 IsOutOfBounds = !isInside,
                 HasSupportViolation = hasSuppViolation,
                 EnergyCol = eCol,
                 EnergyBound = eBound,
                 EnergySupp = eSupp,
                 EnergyDist = eDist,
+                EnergyRel = eRel,
+                EnergyPref = ePref,
                 TotalEnergy = totalEnergy
             };
         }
 
-        private Vector3 ComputeQuickCorrection(
-            Vector3 pos,
+        /// <summary>
+        /// Vong lap chieu PBD (Position-Based Dynamics) day vat ra khoi vung va cham va keo vao trong B_room.
+        /// </summary>
+        private Vector3 RunPBDProjection(
+            Vector3 startPos,
             Quaternion rot,
             FurnitureMetadata metadata,
+            float hostPlaneY,
             IReadOnlyList<Vector2> floorPolygonXZ,
             IReadOnlyList<PlacedItemOBB> existingItems,
             int ignoreInstanceId)
         {
-            WorldOBB candOBB = OBBTransformHelper.FromPose(pos, rot, metadata.localCenter, metadata.halfExtents);
-            Vector3 totalShift = Vector3.zero;
+            Vector3 cur = startPos;
+            int iters = Mathf.Clamp(pbdIterations, 1, 20);
+            float relax = 0.85f;
 
-            if (existingItems != null)
+            for (int iter = 0; iter < iters; iter++)
             {
-                for (int i = 0; i < existingItems.Count; i++)
-                {
-                    if (existingItems[i].InstanceId == ignoreInstanceId)
-                        continue;
+                WorldOBB obb = OBBTransformHelper.FromPose(cur, rot, metadata.localCenter, metadata.halfExtents);
+                Vector3 delta = Vector3.zero;
 
-                    SATCollisionResult sat = OBBSATCollision.TestOBB(candOBB, existingItems[i].Obb, 0f);
-                    if (sat.IsColliding)
+                if (existingItems != null)
+                {
+                    for (int i = 0; i < existingItems.Count; i++)
                     {
-                        totalShift += OBBSATCollision.GetHorizontalMTV(candOBB, existingItems[i].Obb, safetyMargin);
+                        if (existingItems[i].InstanceId == ignoreInstanceId)
+                            continue;
+                        SATCollisionResult sat = OBBSATCollision.TestOBB(obb, existingItems[i].Obb, 0f);
+                        if (sat.IsColliding)
+                            delta += OBBSATCollision.GetHorizontalMTV(obb, existingItems[i].Obb, safetyMargin);
                     }
                 }
+
+                WorldOBB afterCol = OBBTransformHelper.FromPose(cur + delta, rot, metadata.localCenter, metadata.halfExtents);
+                Vector3 inward = FloorBoundaryChecker.ComputeInwardPullVector(afterCol, floorPolygonXZ);
+                delta += inward;
+                delta.y = 0f;
+
+                if (delta.sqrMagnitude < 1e-7f)
+                    break;
+
+                cur += delta * (iter == 0 ? 1.0f : relax);
+                cur.y = hostPlaneY;
             }
 
-            // Neu van bi loi ra ngoai bien san, cong them vector keo vao trong
-            WorldOBB shiftedOBB = OBBTransformHelper.FromPose(pos + totalShift, rot, metadata.localCenter, metadata.halfExtents);
-            Vector3 inward = FloorBoundaryChecker.ComputeInwardPullVector(shiftedOBB, floorPolygonXZ);
-            totalShift += inward;
-            totalShift.y = 0f;
-
-            return pos + totalShift;
+            return cur;
         }
 
-        /// <summary>
-        /// Uoc luong khoang ho ngang XZ giua hai OBB khong giao nhau de tinh rang buoc mem E_dist.
-        /// </summary>
+        private bool TryComputeWallSnapPose(
+            Vector3 pos,
+            Quaternion currentRot,
+            FurnitureMetadata metadata,
+            float hostPlaneY,
+            IReadOnlyList<Vector2> floorPolygonXZ,
+            out Vector3 wallPos,
+            out Quaternion wallRot)
+        {
+            wallPos = pos;
+            wallRot = currentRot;
+
+            Vector2 pXZ = new Vector2(pos.x, pos.z);
+            if (!FloorBoundaryChecker.FindNearestBoundaryWall(pXZ, floorPolygonXZ, out Vector2 closest, out Vector2 inwardN, out float dist))
+                return false;
+
+            // Khoang cach tu mat lung mon do den tuong
+            float backExtent = metadata.halfExtents.z + Mathf.Max(0.02f, metadata.clearanceBackMeters);
+            float gapToBack = dist - backExtent;
+            if (gapToBack > wallSnapDistance || gapToBack < -metadata.halfExtents.z * 1.5f)
+                return false;
+
+            // Huong mat chinh dien (+Z) quay vao trong phong song song phap tuyen tuong inwardN
+            float targetYaw = Mathf.Atan2(inwardN.x, inwardN.y) * Mathf.Rad2Deg;
+            wallRot = Quaternion.Euler(0f, targetYaw, 0f);
+
+            Vector2 snappedXZ = closest + inwardN * (metadata.halfExtents.z + Mathf.Max(0.02f, metadata.clearanceBackMeters));
+            wallPos = new Vector3(snappedXZ.x, hostPlaneY, snappedXZ.y);
+            return true;
+        }
+
+        private static float ComputeWallRelationEnergy(in WorldOBB obb, FurnitureMetadata meta, IReadOnlyList<Vector2> floorPoly)
+        {
+            if (meta == null || !meta.againstWall || floorPoly == null || floorPoly.Count < 3)
+                return 0f;
+
+            Vector2 centerXZ = new Vector2(obb.Center.x, obb.Center.z);
+            if (!FloorBoundaryChecker.FindNearestBoundaryWall(centerXZ, floorPoly, out _, out Vector2 inwardN, out float dist))
+                return 0f;
+
+            float backGap = Mathf.Max(0f, dist - (obb.HalfExtents.z + meta.clearanceBackMeters));
+            Vector2 fwdXZ = new Vector2(obb.AxisZ.x, obb.AxisZ.z).normalized;
+            // 1 - dot(fwd, inwardN) = 0 khi mat lung song song hoan hao voi tuong
+            float alignErr = 1f - Mathf.Clamp(Vector2.Dot(fwdXZ, inwardN), -1f, 1f);
+            return backGap + 0.35f * alignErr;
+        }
+
+        private static float ComputeDirectionalClearance(in WorldOBB a, FurnitureMetadata metaA, in PlacedItemOBB b)
+        {
+            Vector3 toB = b.Obb.Center - a.Center;
+            toB.y = 0f;
+            if (toB.sqrMagnitude < 1e-6f)
+                return metaA.clearanceFrontMeters;
+            toB.Normalize();
+
+            float dotZ = Vector3.Dot(a.AxisZ, toB);
+            float dotX = Vector3.Dot(a.AxisX, toB);
+            float clearA;
+            if (Mathf.Abs(dotZ) >= Mathf.Abs(dotX))
+                clearA = dotZ >= 0f ? metaA.clearanceFrontMeters : metaA.clearanceBackMeters;
+            else
+                clearA = dotX >= 0f ? metaA.clearanceRightMeters : metaA.clearanceLeftMeters;
+
+            return Mathf.Max(clearA, b.ClearanceFrontMeters * 0.5f);
+        }
+
         private static float EstimateHorizontalGap(in WorldOBB a, in WorldOBB b)
         {
             Vector2 da = new Vector2(b.Center.x - a.Center.x, b.Center.z - a.Center.z);
@@ -303,4 +457,3 @@ namespace ARFurniture.Placement
         }
     }
 }
-

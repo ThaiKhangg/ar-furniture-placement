@@ -2,6 +2,7 @@
   "dependencies": {
     "com.unity.inputsystem": "1.11.2",
     "com.unity.render-pipelines.universal": "17.0.3",
+    "com.unity.test-framework": "1.6.0",
     "com.unity.ugui": "2.0.0",
     "com.unity.xr.arcore": "6.0.8",
     "com.unity.xr.arfoundation": "6.0.8",

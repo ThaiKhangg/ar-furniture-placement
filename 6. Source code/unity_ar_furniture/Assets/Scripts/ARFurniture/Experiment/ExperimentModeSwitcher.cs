@@ -6,8 +6,8 @@ namespace ARFurniture.Experiment
     /// <summary>
     /// 3 cau hinh thuc nghiem doi dau (Chuong 1 & Chuong 3):
     /// - BaselineA: Dat tu do theo Raycast, khong kiem tra rang buoc.
-    /// - ProposedB: Kiem tra va cham OBB-SAT & bien san (bao do / khoa dat).
-    /// - ProposedC: Kiem tra rang buoc + tu dong goi y hut dinh vi tri hop le gan nhat.
+    /// - ProposedB: Kiem tra rang buoc cung Omega (va cham OBB-SAT, bien phong, vung cam, lan di).
+    /// - ProposedC: Kiem tra rang buoc cung + toi uu cuc bo / PBD hut vi tri hop le & sat tuong.
     /// </summary>
     public enum ExperimentMode
     {
@@ -19,19 +19,29 @@ namespace ARFurniture.Experiment
     public enum InteractionTool
     {
         FurniturePlacement = 0,
-        ARRuler = 1
+        ARRuler = 1,
+        RoomSetup = 2
+    }
+
+    public enum RoomSetupStep
+    {
+        RoomCorners = 0,
+        ForbiddenZone = 1,
+        WalkwayLane = 2
     }
 
     /// <summary>
-    /// Quan ly chuyen doi giua 3 cau hinh A/B/C va che do thuoc do AR Ruler ngay trong luc chay app.
+    /// Quan ly chuyen doi giua 3 cau hinh A/B/C, che do ve phong S va thuoc do AR Ruler.
     /// </summary>
     public class ExperimentModeSwitcher : MonoBehaviour
     {
         [SerializeField] private ExperimentMode currentMode = ExperimentMode.ProposedC;
         [SerializeField] private InteractionTool currentTool = InteractionTool.FurniturePlacement;
+        [SerializeField] private RoomSetupStep currentRoomStep = RoomSetupStep.RoomCorners;
 
         public ExperimentMode CurrentMode => currentMode;
         public InteractionTool CurrentTool => currentTool;
+        public RoomSetupStep CurrentRoomStep => currentRoomStep;
 
         public event Action<ExperimentMode> OnModeChanged;
         public event Action<InteractionTool> OnToolChanged;
@@ -45,14 +55,12 @@ namespace ARFurniture.Experiment
 
         public void SetModeIndex(int index)
         {
-            int clamped = Mathf.Clamp(index, 0, 2);
-            SetMode((ExperimentMode)clamped);
+            SetMode((ExperimentMode)Mathf.Clamp(index, 0, 2));
         }
 
         public void CycleMode()
         {
-            int next = ((int)currentMode + 1) % 3;
-            SetMode((ExperimentMode)next);
+            SetMode((ExperimentMode)(((int)currentMode + 1) % 3));
         }
 
         public void SetTool(InteractionTool tool)
@@ -62,11 +70,24 @@ namespace ARFurniture.Experiment
             OnToolChanged?.Invoke(currentTool);
         }
 
+        public void SetRoomStep(RoomSetupStep step)
+        {
+            currentRoomStep = step;
+            SetTool(InteractionTool.RoomSetup);
+        }
+
         public void ToggleRulerTool()
         {
             SetTool(currentTool == InteractionTool.ARRuler
                 ? InteractionTool.FurniturePlacement
                 : InteractionTool.ARRuler);
+        }
+
+        public void ToggleRoomSetupTool()
+        {
+            SetTool(currentTool == InteractionTool.RoomSetup
+                ? InteractionTool.FurniturePlacement
+                : InteractionTool.RoomSetup);
         }
 
         public string GetModeDisplayName()
@@ -80,4 +101,3 @@ namespace ARFurniture.Experiment
         }
     }
 }
-

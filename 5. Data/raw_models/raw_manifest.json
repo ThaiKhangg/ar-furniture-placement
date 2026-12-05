@@ -1,146 +1,284 @@
 [
   {
     "id": "sofa_3seat",
-    "name": "Sofa 3 cho ngoi",
+    "name": "Sofa 3 cho",
     "category": "sofa",
+    "polyhaven_id": "sofa_03",
+    "source_url": "https://polyhaven.com/a/sofa_03",
+    "license": "CC0 1.0 Universal (Public Domain)",
     "raw_file": "sofa_3seat.obj",
-    "source_axis": "Z_UP",
-    "source_unit_scale": 0.01,
-    "target_triangles": 6000,
+    "source_axis": "Y_UP",
+    "unit_scale": 1.0,
+    "raw_dimensions_m": [
+      2.7312,
+      1.1183,
+      0.9251
+    ],
+    "target_dimensions_m": [
+      2.15,
+      0.88,
+      0.88
+    ],
+    "raw_vertices": 5655,
+    "raw_triangles": 8004,
+    "max_qem_err_mm": 2.5,
     "allowed_support_types": [
       "HorizontalUp"
     ],
-    "clearance_front_m": 0.6,
+    "is_support_surface": false,
+    "against_wall": true,
+    "clearance_m": {
+      "front": 0.8,
+      "back": 0.05,
+      "left": 0.25,
+      "right": 0.25
+    },
+    "clearance_front_m": 0.8,
+    "mass_kg": 69.93,
+    "textures": {
+      "diffuse": "textures/sofa_3seat_diff.jpg",
+      "normal": "textures/sofa_3seat_nor.jpg"
+    },
     "base_color_rgba": [
-      0.34,
+      0.36,
       0.42,
-      0.47,
+      0.5,
       1.0
-    ],
-    "expected_real_dims_m": {
-      "w": 2.2,
-      "h": 0.85,
-      "l": 0.9
-    }
+    ]
   },
   {
     "id": "coffee_table",
-    "name": "Ban tra phong khach",
+    "name": "Ban tra",
     "category": "table",
+    "polyhaven_id": "CoffeeTable_01",
+    "source_url": "https://polyhaven.com/a/CoffeeTable_01",
+    "license": "CC0 1.0 Universal (Public Domain)",
     "raw_file": "coffee_table.obj",
-    "source_axis": "Z_UP",
-    "source_unit_scale": 0.01,
-    "target_triangles": 5000,
+    "source_axis": "Y_UP",
+    "unit_scale": 1.0,
+    "raw_dimensions_m": [
+      1.54,
+      0.5232,
+      0.9728
+    ],
+    "target_dimensions_m": [
+      1.2,
+      0.44,
+      0.68
+    ],
+    "raw_vertices": 6927,
+    "raw_triangles": 10404,
+    "max_qem_err_mm": 2.5,
     "allowed_support_types": [
       "HorizontalUp"
     ],
+    "is_support_surface": true,
+    "against_wall": false,
+    "clearance_m": {
+      "front": 0.45,
+      "back": 0.45,
+      "left": 0.4,
+      "right": 0.4
+    },
     "clearance_front_m": 0.45,
+    "mass_kg": 19.75,
+    "textures": {
+      "diffuse": "textures/coffee_table_diff.jpg",
+      "normal": "textures/coffee_table_nor.jpg"
+    },
     "base_color_rgba": [
       0.56,
-      0.41,
-      0.28,
+      0.39,
+      0.25,
       1.0
-    ],
-    "expected_real_dims_m": {
-      "w": 1.2,
-      "h": 0.45,
-      "l": 0.65
-    }
+    ]
   },
   {
     "id": "armchair",
-    "name": "Ghe don thu gian",
+    "name": "Ghe don",
     "category": "chair",
+    "polyhaven_id": "ArmChair_01",
+    "source_url": "https://polyhaven.com/a/ArmChair_01",
+    "license": "CC0 1.0 Universal (Public Domain)",
     "raw_file": "armchair.obj",
-    "source_axis": "Z_UP",
-    "source_unit_scale": 0.01,
-    "target_triangles": 5000,
+    "source_axis": "Y_UP",
+    "unit_scale": 1.0,
+    "raw_dimensions_m": [
+      0.8484,
+      1.0651,
+      0.7658
+    ],
+    "target_dimensions_m": [
+      0.82,
+      0.96,
+      0.78
+    ],
+    "raw_vertices": 3758,
+    "raw_triangles": 5626,
+    "max_qem_err_mm": 2.5,
     "allowed_support_types": [
       "HorizontalUp"
     ],
-    "clearance_front_m": 0.5,
+    "is_support_surface": false,
+    "against_wall": false,
+    "clearance_m": {
+      "front": 0.6,
+      "back": 0.1,
+      "left": 0.25,
+      "right": 0.25
+    },
+    "clearance_front_m": 0.6,
+    "mass_kg": 23.33,
+    "textures": {
+      "diffuse": "textures/armchair_diff.jpg",
+      "normal": "textures/armchair_nor.jpg"
+    },
     "base_color_rgba": [
-      0.68,
-      0.54,
-      0.36,
+      0.52,
+      0.38,
+      0.28,
       1.0
-    ],
-    "expected_real_dims_m": {
-      "w": 0.88,
-      "h": 0.82,
-      "l": 0.84
-    }
+    ]
   },
   {
     "id": "tv_cabinet",
-    "name": "Ke TV phong khach",
+    "name": "Ke TV",
     "category": "cabinet",
+    "polyhaven_id": "ClassicConsole_01",
+    "source_url": "https://polyhaven.com/a/ClassicConsole_01",
+    "license": "CC0 1.0 Universal (Public Domain)",
     "raw_file": "tv_cabinet.obj",
-    "source_axis": "Z_UP",
-    "source_unit_scale": 0.01,
-    "target_triangles": 5000,
+    "source_axis": "Y_UP",
+    "unit_scale": 1.0,
+    "raw_dimensions_m": [
+      1.543,
+      0.9491,
+      0.5893
+    ],
+    "target_dimensions_m": [
+      1.55,
+      0.62,
+      0.46
+    ],
+    "raw_vertices": 5506,
+    "raw_triangles": 7566,
+    "max_qem_err_mm": 2.5,
     "allowed_support_types": [
       "HorizontalUp"
     ],
-    "clearance_front_m": 0.5,
+    "is_support_surface": true,
+    "against_wall": true,
+    "clearance_m": {
+      "front": 0.65,
+      "back": 0.02,
+      "left": 0.15,
+      "right": 0.15
+    },
+    "clearance_front_m": 0.65,
+    "mass_kg": 30.06,
+    "textures": {
+      "diffuse": "textures/tv_cabinet_diff.jpg",
+      "normal": "textures/tv_cabinet_nor.jpg"
+    },
     "base_color_rgba": [
-      0.46,
-      0.33,
-      0.23,
+      0.42,
+      0.3,
+      0.21,
       1.0
-    ],
-    "expected_real_dims_m": {
-      "w": 1.8,
-      "h": 0.52,
-      "l": 0.44
-    }
+    ]
   },
   {
     "id": "dining_table",
-    "name": "Ban an 4 cho",
+    "name": "Ban an",
     "category": "table",
+    "polyhaven_id": "round_wooden_table_01",
+    "source_url": "https://polyhaven.com/a/round_wooden_table_01",
+    "license": "CC0 1.0 Universal (Public Domain)",
     "raw_file": "dining_table.obj",
-    "source_axis": "Z_UP",
-    "source_unit_scale": 0.01,
-    "target_triangles": 5500,
+    "source_axis": "Y_UP",
+    "unit_scale": 1.0,
+    "raw_dimensions_m": [
+      1.3993,
+      1.005,
+      1.3993
+    ],
+    "target_dimensions_m": [
+      1.2,
+      0.76,
+      1.2
+    ],
+    "raw_vertices": 5964,
+    "raw_triangles": 8640,
+    "max_qem_err_mm": 2.5,
     "allowed_support_types": [
       "HorizontalUp"
     ],
+    "is_support_surface": true,
+    "against_wall": false,
+    "clearance_m": {
+      "front": 0.75,
+      "back": 0.75,
+      "left": 0.75,
+      "right": 0.75
+    },
     "clearance_front_m": 0.75,
+    "mass_kg": 52.53,
+    "textures": {
+      "diffuse": "textures/dining_table_diff.jpg",
+      "normal": "textures/dining_table_nor.jpg"
+    },
     "base_color_rgba": [
-      0.62,
-      0.46,
-      0.3,
+      0.58,
+      0.43,
+      0.28,
       1.0
-    ],
-    "expected_real_dims_m": {
-      "w": 1.4,
-      "h": 0.75,
-      "l": 0.85
-    }
+    ]
   },
   {
     "id": "bookshelf",
-    "name": "Ke sach dung",
+    "name": "Ke sach",
     "category": "shelf",
+    "polyhaven_id": "wooden_bookshelf_worn",
+    "source_url": "https://polyhaven.com/a/wooden_bookshelf_worn",
+    "license": "CC0 1.0 Universal (Public Domain)",
     "raw_file": "bookshelf.obj",
-    "source_axis": "Z_UP",
-    "source_unit_scale": 0.01,
-    "target_triangles": 5500,
+    "source_axis": "Y_UP",
+    "unit_scale": 1.0,
+    "raw_dimensions_m": [
+      1.374,
+      2.0634,
+      0.5813
+    ],
+    "target_dimensions_m": [
+      0.95,
+      1.8,
+      0.38
+    ],
+    "raw_vertices": 6479,
+    "raw_triangles": 10106,
+    "max_qem_err_mm": 2.5,
     "allowed_support_types": [
       "HorizontalUp"
     ],
-    "clearance_front_m": 0.55,
+    "is_support_surface": false,
+    "against_wall": true,
+    "clearance_m": {
+      "front": 0.65,
+      "back": 0.02,
+      "left": 0.15,
+      "right": 0.15
+    },
+    "clearance_front_m": 0.65,
+    "mass_kg": 40.29,
+    "textures": {
+      "diffuse": "textures/bookshelf_diff.jpg",
+      "normal": "textures/bookshelf_nor.jpg"
+    },
     "base_color_rgba": [
-      0.5,
-      0.38,
-      0.27,
+      0.48,
+      0.36,
+      0.24,
       1.0
-    ],
-    "expected_real_dims_m": {
-      "w": 0.8,
-      "h": 1.8,
-      "l": 0.34
-    }
+    ]
   }
 ]

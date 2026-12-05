@@ -244,6 +244,10 @@ def test_algo_3_1_qem_and_glb():
     for item in cat["items"]:
         tris = item["mesh_stats"]["decimated_triangles"]
         assert tris <= 10000, f"{item['id']} vuot nguong 10k tam giac: {tris}"
+        assert item["mesh_stats"]["e_dim_mm"] <= 1.0, f"{item['id']} co e_dim > 1.0 mm"
+        assert item.get("source_url", "").startswith("https://polyhaven.com/a/"), f"Thieu source_url CC0: {item['id']}"
+        assert "CC0" in item.get("license", ""), f"Thieu giay phep CC0: {item['id']}"
+        assert "clearance_m" in item and "front" in item["clearance_m"], f"Thieu clearance 4 phia: {item['id']}"
 
         glb_path = os.path.join(DATA_DIR, item["model_glb"])
         assert os.path.exists(glb_path), f"Thieu file GLB: {glb_path}"
@@ -252,16 +256,20 @@ def test_algo_3_1_qem_and_glb():
             assert magic == 0x46546C67 and ver == 2, f"Header GLB khong hop le: {glb_path}"
             assert total_len == os.path.getsize(glb_path), f"Kich thuoc GLB sai: {glb_path}"
 
-        # Kiem tra diem neo day y_min == 0 tu file OBJ
+        # Kiem tra diem neo day y_min == 0 va co toa do UV (vt) trong file OBJ
         obj_path = os.path.join(DATA_DIR, item["model_obj"])
         ys = []
+        vt_count = 0
         with open(obj_path, "r", encoding="utf-8") as of:
             for line in of:
                 if line.startswith("v "):
                     ys.append(float(line.split()[2]))
+                elif line.startswith("vt "):
+                    vt_count += 1
         assert abs(min(ys)) < 1e-4, f"{item['id']} co y_min != 0: {min(ys)}"
+        assert vt_count > 100, f"{item['id']} thieu toa do UV (vt)"
 
-    print("  -> PASS: 6/6 mo hinh dat chuan GLB 2.0, <= 10k tam giac, pivot day y=0.000m.")
+    print("  -> PASS: 6/6 mo hinh 3D that (CC0) dat chuan GLB 2.0 + UV/texture, e_dim <= 1mm, pivot day y=0.000m.")
 
 
 def test_algo_3_2_obb_sat():
@@ -459,7 +467,7 @@ def test_csharp_static_hygiene():
             if fn.endswith(".cs"):
                 cs_files.append(os.path.join(dirpath, fn))
 
-    assert len(cs_files) == 14, f"Can du 14 tep C#, hien co {len(cs_files)}"
+    assert len(cs_files) == 16, f"Can du 16 tep C#, hien co {len(cs_files)}"
 
     deprecated_patterns = [r"\bFindObjectOfType\b", r"\.planesChanged\b"]
     forbidden_patterns = [r"\u2014", r"[\U0001F300-\U0001FAFF]"]
@@ -486,9 +494,12 @@ def test_csharp_static_hygiene():
     assert os.path.exists(os.path.join(unity_root, "Assets", "Resources", "furniture_catalog.json")), "Thieu Resources/furniture_catalog.json"
     obj_dir = os.path.join(unity_root, "Assets", "Models", "ARFurniture")
     obj_files = [f for f in os.listdir(obj_dir) if f.endswith(".obj")]
-    assert len(obj_files) == 6, f"Can du 6 file .obj trong Assets/Models/ARFurniture, hien co {len(obj_files)}"
+    assert len(obj_files) >= 6, f"Can it nhat 6 file .obj trong Assets/Models/ARFurniture, hien co {len(obj_files)}"
+    tex_dir = os.path.join(unity_root, "Assets", "Textures", "ARFurniture")
+    tex_files = [f for f in os.listdir(tex_dir) if f.endswith(".jpg")]
+    assert len(tex_files) >= 12, f"Can 12 file texture .jpg (6 diffuse + 6 normal), hien co {len(tex_files)}"
 
-    print(f"  -> PASS: {len(cs_files)}/14 tep C# can bang ngoac, dung ten lop, chuan AR Foundation 6, du tai nguyen Android, sach 100% dau vet.")
+    print(f"  -> PASS: {len(cs_files)}/16 tep C# can bang ngoac, dung ten lop, chuan AR Foundation 6, du tai nguyen Android ({len(obj_files)} .obj, {len(tex_files)} .jpg), sach 100% dau vet.")
 
 
 if __name__ == "__main__":

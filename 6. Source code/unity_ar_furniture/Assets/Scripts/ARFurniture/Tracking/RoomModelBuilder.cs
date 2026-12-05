@@ -1,0 +1,446 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
+using ARFurniture.Geometry;
+using ARFurniture.Placement;
+
+namespace ARFurniture.Tracking
+{
+    [Serializable]
+    public struct SerializableRoomObstacle
+    {
+        public float cx, cy, cz;
+        public float ex, ey, ez;
+        public float yawDeg;
+        public bool isWalkway;
+    }
+
+    [Serializable]
+    public class SerializableRoomModel
+    {
+        public float floorY;
+        public bool isClosed;
+        public List<float> cornerX = new List<float>();
+        public List<float> cornerZ = new List<float>();
+        public List<SerializableRoomObstacle> obstacles = new List<SerializableRoomObstacle>();
+    }
+
+    /// <summary>
+    /// Cong doan 3 - Mo hinh hoa khong gian phong S:
+    /// 1. Ve da giac tuong phong B_room tu cac diem cham goc san (do cao san = trung vi y).
+    /// 2. Danh dau vung cam cho do dac that (giuong, tu that) bang 2 goc cheo -> OBB tinh (isReal = true).
+    /// 3. Danh dau lan di 0.9m tu cua vao phong bang 2 diem -> OBB hanh lang (isWalkway = true).
+    /// 4. Luu/nap mo hinh phong S ra tep JSON de tai su dung giua cac phien do A/B/C.
+    /// 5. Ho tro kiem tra va cham vat that bang bo phieu 8 goc OBB tren ARCore Depth API (V >= 5, tau = 4cm).
+    /// </summary>
+    public class RoomModelBuilder : MonoBehaviour
+    {
+        [Header("Tham so mo hinh phong S")]
+        [SerializeField] private float forbiddenZoneHeight = 1.80f;
+        [SerializeField] private float walkwayWidthMeters = 0.90f;
+        [SerializeField] private float depthToleranceMeters = 0.04f;
+        [SerializeField] private int depthMinClearCorners = 5;
+        [SerializeField] private string roomJsonFileName = "room_model_s.json";
+
+        private readonly List<Vector3> m_RoomCorners3D = new List<Vector3>();
+        private readonly List<Vector2> m_RoomPolygonXZ = new List<Vector2>();
+        private readonly List<PlacedItemOBB> m_StaticObstacles = new List<PlacedItemOBB>();
+        private readonly List<SerializableRoomObstacle> m_SerializedObstacles = new List<SerializableRoomObstacle>();
+        private readonly List<LineRenderer> m_ObstacleLines = new List<LineRenderer>();
+
+        private readonly Vector3[] m_CornerBuffer = new Vector3[8];
+        private readonly byte[] m_FloatBytes = new byte[4];
+
+        private bool m_HasPendingFirstCorner;
+        private Vector3 m_PendingFirstCorner;
+        private LineRenderer m_RoomOutline;
+        private int m_NextStaticId = -1000;
+
+        public bool IsRoomClosed { get; private set; }
+        public float MedianFloorY { get; private set; }
+        public int RoomCornerCount => m_RoomCorners3D.Count;
+        public int StaticObstacleCount => m_StaticObstacles.Count;
+        public bool HasPendingSecondTap => m_HasPendingFirstCorner;
+        public IReadOnlyList<Vector2> RoomPolygonXZ => IsRoomClosed ? m_RoomPolygonXZ : null;
+        public IReadOnlyList<PlacedItemOBB> StaticObstacles => m_StaticObstacles;
+
+        private string JsonPath => Path.Combine(Application.persistentDataPath, roomJsonFileName);
+
+        private void Awake()
+        {
+            EnsureRoomOutlineRenderer();
+        }
+
+        public void AddRoomCorner(Vector3 worldPos)
+        {
+            if (IsRoomClosed)
+            {
+                ClearRoomPolygonOnly();
+            }
+            m_RoomCorners3D.Add(worldPos);
+            m_RoomPolygonXZ.Add(new Vector2(worldPos.x, worldPos.z));
+            MedianFloorY = ComputeMedianY(m_RoomCorners3D);
+            UpdateRoomOutlineVisual();
+        }
+
+        public bool CloseRoomPolygon()
+        {
+            if (m_RoomCorners3D.Count < 3)
+                return false;
+
+            IsRoomClosed = true;
+            MedianFloorY = ComputeMedianY(m_RoomCorners3D);
+            UpdateRoomOutlineVisual();
+            SaveToJson();
+            return true;
+        }
+
+        /// <summary>
+        /// Cham 2 goc cheo quanh do that de tao OBB vung cam tinh (isReal = true).
+        /// </summary>
+        public bool AddForbiddenZoneTap(Vector3 worldPos)
+        {
+            if (!m_HasPendingFirstCorner)
+            {
+                m_PendingFirstCorner = worldPos;
+                m_HasPendingFirstCorner = true;
+                return false;
+            }
+
+            m_HasPendingFirstCorner = false;
+            AddForbiddenZoneFromCorners(m_PendingFirstCorner, worldPos);
+            SaveToJson();
+            return true;
+        }
+
+        public void AddForbiddenZoneFromCorners(Vector3 cornerA, Vector3 cornerB)
+        {
+            float baseY = IsRoomClosed ? MedianFloorY : Mathf.Min(cornerA.y, cornerB.y);
+            float minX = Mathf.Min(cornerA.x, cornerB.x);
+            float maxX = Mathf.Max(cornerA.x, cornerB.x);
+            float minZ = Mathf.Min(cornerA.z, cornerB.z);
+            float maxZ = Mathf.Max(cornerA.z, cornerB.z);
+
+            float ex = Mathf.Max(0.10f, 0.5f * (maxX - minX));
+            float ez = Mathf.Max(0.10f, 0.5f * (maxZ - minZ));
+            float ey = 0.5f * forbiddenZoneHeight;
+
+            Vector3 center = new Vector3(0.5f * (minX + maxX), baseY + ey, 0.5f * (minZ + maxZ));
+            RegisterStaticObstacle(center, new Vector3(ex, ey, ez), 0f, isWalkway: false);
+        }
+
+        /// <summary>
+        /// Cham 2 diem tu cua vao phong de tao lan di rong 0.9m.
+        /// </summary>
+        public bool AddWalkwayTap(Vector3 worldPos)
+        {
+            if (!m_HasPendingFirstCorner)
+            {
+                m_PendingFirstCorner = worldPos;
+                m_HasPendingFirstCorner = true;
+                return false;
+            }
+
+            m_HasPendingFirstCorner = false;
+            AddWalkwayFromEndpoints(m_PendingFirstCorner, worldPos);
+            SaveToJson();
+            return true;
+        }
+
+        public void AddWalkwayFromEndpoints(Vector3 startPt, Vector3 endPt)
+        {
+            float baseY = IsRoomClosed ? MedianFloorY : 0.5f * (startPt.y + endPt.y);
+            Vector2 d = new Vector2(endPt.x - startPt.x, endPt.z - startPt.z);
+            float length = Mathf.Max(0.30f, d.magnitude);
+            float yawDeg = Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg;
+
+            float ey = 1.0f;
+            Vector3 center = new Vector3(0.5f * (startPt.x + endPt.x), baseY + ey, 0.5f * (startPt.z + endPt.z));
+            Vector3 halfExtents = new Vector3(0.5f * walkwayWidthMeters, ey, 0.5f * length);
+            RegisterStaticObstacle(center, halfExtents, yawDeg, isWalkway: true);
+        }
+
+        public void CancelPendingTap()
+        {
+            m_HasPendingFirstCorner = false;
+        }
+
+        public void ClearAllRoomData()
+        {
+            ClearRoomPolygonOnly();
+            m_StaticObstacles.Clear();
+            m_SerializedObstacles.Clear();
+            for (int i = 0; i < m_ObstacleLines.Count; i++)
+            {
+                if (m_ObstacleLines[i] != null)
+                    Destroy(m_ObstacleLines[i].gameObject);
+            }
+            m_ObstacleLines.Clear();
+            m_HasPendingFirstCorner = false;
+        }
+
+        private void ClearRoomPolygonOnly()
+        {
+            IsRoomClosed = false;
+            m_RoomCorners3D.Clear();
+            m_RoomPolygonXZ.Clear();
+            if (m_RoomOutline != null)
+                m_RoomOutline.positionCount = 0;
+        }
+
+        private void RegisterStaticObstacle(Vector3 center, Vector3 halfExtents, float yawDeg, bool isWalkway)
+        {
+            Quaternion rot = Quaternion.Euler(0f, yawDeg, 0f);
+            WorldOBB obb = new WorldOBB
+            {
+                Center = center,
+                AxisX = rot * Vector3.right,
+                AxisY = rot * Vector3.up,
+                AxisZ = rot * Vector3.forward,
+                HalfExtents = halfExtents
+            };
+
+            m_StaticObstacles.Add(new PlacedItemOBB
+            {
+                InstanceId = m_NextStaticId--,
+                Obb = obb,
+                ClearanceFrontMeters = 0f,
+                ClearanceBackMeters = 0f,
+                ClearanceLeftMeters = 0f,
+                ClearanceRightMeters = 0f,
+                IsRealObstacle = true,
+                IsWalkway = isWalkway
+            });
+
+            m_SerializedObstacles.Add(new SerializableRoomObstacle
+            {
+                cx = center.x,
+                cy = center.y,
+                cz = center.z,
+                ex = halfExtents.x,
+                ey = halfExtents.y,
+                ez = halfExtents.z,
+                yawDeg = yawDeg,
+                isWalkway = isWalkway
+            });
+
+            CreateObstacleVisual(obb, isWalkway);
+        }
+
+        public string ToJson()
+        {
+            var data = new SerializableRoomModel
+            {
+                floorY = MedianFloorY,
+                isClosed = IsRoomClosed
+            };
+            for (int i = 0; i < m_RoomPolygonXZ.Count; i++)
+            {
+                data.cornerX.Add(m_RoomPolygonXZ[i].x);
+                data.cornerZ.Add(m_RoomPolygonXZ[i].y);
+            }
+            data.obstacles.AddRange(m_SerializedObstacles);
+            return JsonUtility.ToJson(data, true);
+        }
+
+        public bool FromJson(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return false;
+            var data = JsonUtility.FromJson<SerializableRoomModel>(json);
+            if (data == null) return false;
+
+            ClearAllRoomData();
+            MedianFloorY = data.floorY;
+            int n = Mathf.Min(data.cornerX.Count, data.cornerZ.Count);
+            for (int i = 0; i < n; i++)
+            {
+                m_RoomCorners3D.Add(new Vector3(data.cornerX[i], data.floorY, data.cornerZ[i]));
+                m_RoomPolygonXZ.Add(new Vector2(data.cornerX[i], data.cornerZ[i]));
+            }
+            IsRoomClosed = data.isClosed && n >= 3;
+            UpdateRoomOutlineVisual();
+
+            if (data.obstacles != null)
+            {
+                for (int i = 0; i < data.obstacles.Count; i++)
+                {
+                    var o = data.obstacles[i];
+                    RegisterStaticObstacle(
+                        new Vector3(o.cx, o.cy, o.cz),
+                        new Vector3(o.ex, o.ey, o.ez),
+                        o.yawDeg,
+                        o.isWalkway);
+                }
+            }
+            return true;
+        }
+
+        public void SaveToJson()
+        {
+            try
+            {
+                File.WriteAllText(JsonPath, ToJson());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[RoomModelBuilder] Khong the luu JSON phong S: {ex.Message}");
+            }
+        }
+
+        public bool LoadFromJson()
+        {
+            if (!File.Exists(JsonPath)) return false;
+            return FromJson(File.ReadAllText(JsonPath));
+        }
+
+        /// <summary>
+        /// Kiem tra va cham voi vat the that thong qua ARCore Depth API bang bo phieu 8 goc OBB:
+        /// Hop le neu co it nhat depthMinClearCorners (mac dinh 5/8) goc khong bi dam sau hon ban do do sau qua tau.
+        /// Tra ve true neu thiet bi khong ho tro Depth API.
+        /// </summary>
+        public bool CheckDepthObstacleClearance(
+            in WorldOBB obb,
+            Camera arCamera,
+            AROcclusionManager occlusionManager,
+            out int clearVotes)
+        {
+            clearVotes = 8;
+            if (arCamera == null || occlusionManager == null)
+                return true;
+
+            if (!occlusionManager.TryAcquireEnvironmentDepthCpuImage(out XRCpuImage depthImage))
+                return true;
+
+            using (depthImage)
+            {
+                obb.GetAllCorners3D(m_CornerBuffer);
+                int validProjected = 0;
+                int clearCount = 0;
+
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 vp = arCamera.WorldToViewportPoint(m_CornerBuffer[i]);
+                    if (vp.z <= 0.1f || vp.x < 0f || vp.x > 1f || vp.y < 0f || vp.y > 1f)
+                    {
+                        // Goc nam ngoai khung nhin camera khong coi la va cham
+                        clearCount++;
+                        continue;
+                    }
+
+                    validProjected++;
+                    int dx = Mathf.Clamp(Mathf.RoundToInt(vp.x * (depthImage.width - 1)), 0, depthImage.width - 1);
+                    int dy = Mathf.Clamp(Mathf.RoundToInt((1f - vp.y) * (depthImage.height - 1)), 0, depthImage.height - 1);
+                    float realDepth = SampleDepthPixelMeters(depthImage, dx, dy);
+
+                    if (realDepth <= 0.05f || vp.z <= realDepth + depthToleranceMeters)
+                        clearCount++;
+                }
+
+                clearVotes = clearCount;
+                if (validProjected == 0)
+                    return true;
+                return clearCount >= depthMinClearCorners;
+            }
+        }
+
+        private float SampleDepthPixelMeters(XRCpuImage depthImage, int x, int y)
+        {
+            XRCpuImage.Plane plane = depthImage.GetPlane(0);
+            int pixelStride = plane.pixelStride;
+            int rowStride = plane.rowStride;
+            NativeArray<byte> data = plane.data;
+            int idx = y * rowStride + x * pixelStride;
+            if (idx < 0 || idx + pixelStride > data.Length)
+                return 0f;
+
+            if (depthImage.format == XRCpuImage.Format.DepthUint16 && pixelStride >= 2)
+            {
+                ushort mm = (ushort)(data[idx] | (data[idx + 1] << 8));
+                return mm * 0.001f;
+            }
+            if (depthImage.format == XRCpuImage.Format.DepthFloat32 && pixelStride >= 4)
+            {
+                m_FloatBytes[0] = data[idx];
+                m_FloatBytes[1] = data[idx + 1];
+                m_FloatBytes[2] = data[idx + 2];
+                m_FloatBytes[3] = data[idx + 3];
+                return BitConverter.ToSingle(m_FloatBytes, 0);
+            }
+            return 0f;
+        }
+
+        public static float ComputeMedianY(IReadOnlyList<Vector3> pts)
+        {
+            if (pts == null || pts.Count == 0) return 0f;
+            float[] ys = new float[pts.Count];
+            for (int i = 0; i < pts.Count; i++) ys[i] = pts[i].y;
+            Array.Sort(ys);
+            int mid = ys.Length / 2;
+            return (ys.Length % 2 == 1) ? ys[mid] : 0.5f * (ys[mid - 1] + ys[mid]);
+        }
+
+        private void EnsureRoomOutlineRenderer()
+        {
+            if (m_RoomOutline != null || !Application.isPlaying) return;
+            GameObject go = new GameObject("RoomBoundaryOutline");
+            go.transform.SetParent(transform, false);
+            m_RoomOutline = go.AddComponent<LineRenderer>();
+            m_RoomOutline.useWorldSpace = true;
+            m_RoomOutline.loop = false;
+            m_RoomOutline.startWidth = 0.015f;
+            m_RoomOutline.endWidth = 0.015f;
+            m_RoomOutline.material = new Material(Shader.Find("Sprites/Default"));
+            m_RoomOutline.startColor = new Color(0.10f, 0.85f, 0.95f, 1f);
+            m_RoomOutline.endColor = new Color(0.10f, 0.85f, 0.95f, 1f);
+            m_RoomOutline.positionCount = 0;
+        }
+
+        private void UpdateRoomOutlineVisual()
+        {
+            if (!Application.isPlaying) return;
+            EnsureRoomOutlineRenderer();
+            if (m_RoomOutline == null) return;
+
+            int n = m_RoomPolygonXZ.Count;
+            if (n == 0)
+            {
+                m_RoomOutline.positionCount = 0;
+                return;
+            }
+
+            m_RoomOutline.loop = IsRoomClosed && n >= 3;
+            m_RoomOutline.positionCount = n;
+            float y = MedianFloorY + 0.01f;
+            for (int i = 0; i < n; i++)
+                m_RoomOutline.SetPosition(i, new Vector3(m_RoomPolygonXZ[i].x, y, m_RoomPolygonXZ[i].y));
+        }
+
+        private void CreateObstacleVisual(in WorldOBB obb, bool isWalkway)
+        {
+            if (!Application.isPlaying) return;
+            GameObject go = new GameObject(isWalkway ? "WalkwayLaneVisual" : "ForbiddenZoneVisual");
+            go.transform.SetParent(transform, false);
+            LineRenderer lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.loop = true;
+            lr.startWidth = 0.012f;
+            lr.endWidth = 0.012f;
+            lr.material = new Material(Shader.Find("Sprites/Default"));
+            Color col = isWalkway ? new Color(0.95f, 0.82f, 0.15f, 1f) : new Color(0.95f, 0.35f, 0.15f, 1f);
+            lr.startColor = col;
+            lr.endColor = col;
+
+            Vector2[] c = new Vector2[4];
+            obb.GetBottomCornersXZ(c);
+            float y = obb.Center.y - obb.HalfExtents.y + 0.015f;
+            lr.positionCount = 4;
+            for (int i = 0; i < 4; i++)
+                lr.SetPosition(i, new Vector3(c[i].x, y, c[i].y));
+            m_ObstacleLines.Add(lr);
+        }
+    }
+}

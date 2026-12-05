@@ -4,8 +4,8 @@ using UnityEngine;
 namespace ARFurniture.Geometry
 {
     /// <summary>
-    /// Thuat toan 3.3: Kiem tra 4 goc day cua OBB nam trong da giac bien san B_floor (2D Ray-Casting)
-    /// va tinh do phat vuot bien E_bound(L, S) theo khoang cach tu goc vuot ra toi canh bien gan nhat.
+    /// Thuat toan 3.3: Kiem tra 4 goc day cua OBB nam trong da giac bien phong B_room / B_floor (2D Ray-Casting),
+    /// tinh do phat vuot bien E_bound(L, S), vector keo vao trong va tim canh tuong gan nhat cho rang buoc sat tuong.
     /// </summary>
     public static class FloorBoundaryChecker
     {
@@ -48,11 +48,67 @@ namespace ARFurniture.Geometry
             {
                 Vector2 a = poly[i];
                 Vector2 b = poly[(i + 1) % n];
-                float dSq = DistancePointToSegmentSq(p, a, b);
+                float dSq = DistancePointToSegmentSq(p, a, b, out _);
                 if (dSq < minDistSq)
                     minDistSq = dSq;
             }
             return Mathf.Sqrt(minDistSq);
+        }
+
+        /// <summary>
+        /// Tim canh tuong gan nhat trong da giac phong: tra ve diem gan nhat, phap tuyen huong vao trong phong
+        /// va khoang cach den canh tuong do (phuc vu rang buoc sat tuong va song song tuong).
+        /// </summary>
+        public static bool FindNearestBoundaryWall(
+            Vector2 p,
+            IReadOnlyList<Vector2> poly,
+            out Vector2 closestPoint,
+            out Vector2 inwardNormal,
+            out float distance)
+        {
+            closestPoint = p;
+            inwardNormal = Vector2.up;
+            distance = float.PositiveInfinity;
+
+            if (poly == null || poly.Count < 3)
+                return false;
+
+            float minDistSq = float.PositiveInfinity;
+            Vector2 bestA = Vector2.zero;
+            Vector2 bestB = Vector2.zero;
+            Vector2 bestProj = p;
+
+            int n = poly.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vector2 a = poly[i];
+                Vector2 b = poly[(i + 1) % n];
+                float dSq = DistancePointToSegmentSq(p, a, b, out Vector2 proj);
+                if (dSq < minDistSq)
+                {
+                    minDistSq = dSq;
+                    bestA = a;
+                    bestB = b;
+                    bestProj = proj;
+                }
+            }
+
+            Vector2 edge = bestB - bestA;
+            if (edge.sqrMagnitude < 1e-10f)
+                return false;
+
+            edge.Normalize();
+            // Hai ung vien phap tuyen vuong goc canh tuong
+            Vector2 n1 = new Vector2(-edge.y, edge.x);
+            Vector2 mid = 0.5f * (bestA + bestB);
+            // Xac dinh chieu huong vao trong da giac bang diem thu cach canh 5 cm
+            if (!PointInPolygon(mid + n1 * 0.05f, poly))
+                n1 = -n1;
+
+            closestPoint = bestProj;
+            inwardNormal = n1;
+            distance = Mathf.Sqrt(minDistSq);
+            return true;
         }
 
         /// <summary>
@@ -83,53 +139,52 @@ namespace ARFurniture.Geometry
         }
 
         /// <summary>
-        /// Tim vector huong vao trong san de keo mot OBB dang bi loi ra ngoai bien quay lai vung hop le.
+        /// Tim vector huong vao trong phong de keo mot OBB dang bi loi ra ngoai bien quay lai vung hop le.
+        /// Dung phap tuyen huong vao cua canh bien gan nhat (chinh xac hon cho ca phong chu L lom).
         /// </summary>
         public static Vector3 ComputeInwardPullVector(in WorldOBB obb, IReadOnlyList<Vector2> floorPolygonXZ)
         {
             if (floorPolygonXZ == null || floorPolygonXZ.Count < 3)
                 return Vector3.zero;
 
-            // Tinh tam da giac san lam huong keo uu tien vao trong
-            Vector2 centroid = Vector2.zero;
-            for (int i = 0; i < floorPolygonXZ.Count; i++)
-                centroid += floorPolygonXZ[i];
-            centroid /= floorPolygonXZ.Count;
-
             obb.GetBottomCornersXZ(s_CornersBuffer);
-            float maxOutside = 0f;
+            Vector2 pullXZ = Vector2.zero;
+            int outCount = 0;
+
             for (int r = 0; r < 4; r++)
             {
-                if (!PointInPolygon(s_CornersBuffer[r], floorPolygonXZ))
+                Vector2 c = s_CornersBuffer[r];
+                if (!PointInPolygon(c, floorPolygonXZ))
                 {
-                    float d = DistanceToBoundary(s_CornersBuffer[r], floorPolygonXZ);
-                    if (d > maxOutside) maxOutside = d;
+                    outCount++;
+                    if (FindNearestBoundaryWall(c, floorPolygonXZ, out Vector2 closest, out Vector2 inward, out float d))
+                    {
+                        Vector2 push = (closest - c) + inward * 0.03f;
+                        if (push.sqrMagnitude > pullXZ.sqrMagnitude)
+                            pullXZ = push;
+                    }
                 }
             }
 
-            if (maxOutside <= 0f)
+            if (outCount == 0)
                 return Vector3.zero;
 
-            Vector2 toCenter = centroid - new Vector2(obb.Center.x, obb.Center.z);
-            if (toCenter.sqrMagnitude < 1e-6f)
-                return Vector3.zero;
-
-            toCenter.Normalize();
-            float step = maxOutside + 0.03f;
-            return new Vector3(toCenter.x * step, 0f, toCenter.y * step);
+            return new Vector3(pullXZ.x, 0f, pullXZ.y);
         }
 
-        private static float DistancePointToSegmentSq(Vector2 p, Vector2 a, Vector2 b)
+        private static float DistancePointToSegmentSq(Vector2 p, Vector2 a, Vector2 b, out Vector2 proj)
         {
             Vector2 ab = b - a;
             float lenSq = ab.sqrMagnitude;
             if (lenSq < 1e-12f)
+            {
+                proj = a;
                 return (p - a).sqrMagnitude;
+            }
 
             float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
-            Vector2 proj = a + t * ab;
+            proj = a + t * ab;
             return (p - proj).sqrMagnitude;
         }
     }
 }
-

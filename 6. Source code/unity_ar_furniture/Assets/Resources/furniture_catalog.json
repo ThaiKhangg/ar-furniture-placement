@@ -1,191 +1,349 @@
 {
-  "version": "1.0",
+  "schema_version": "2.0",
+  "coordinate_system": "Unity_Y_up_LeftHanded_Meters",
+  "pivot_convention": "bottom_center_y0",
+  "asset_license": "CC0 1.0 Universal (Poly Haven)",
   "items": [
     {
       "id": "sofa_3seat",
-      "name": "Sofa 3 cho ngoi",
+      "name": "Sofa 3 cho",
       "category": "sofa",
+      "polyhaven_id": "sofa_03",
+      "source_url": "https://polyhaven.com/a/sofa_03",
+      "license": "CC0 1.0 Universal (Public Domain)",
       "model_glb": "processed_models/sofa_3seat.glb",
       "model_obj": "processed_models/sofa_3seat.obj",
+      "lods": {
+        "lod0_obj": "processed_models/sofa_3seat_lod0.obj",
+        "lod1_obj": "processed_models/sofa_3seat.obj",
+        "lod2_obj": "processed_models/sofa_3seat_lod2.obj",
+        "lod0_triangles": 8004,
+        "lod1_triangles": 6628,
+        "lod2_triangles": 5143
+      },
+      "textures": {
+        "diffuse": "textures/sofa_3seat_diff.jpg",
+        "normal": "textures/sofa_3seat_nor.jpg"
+      },
       "real_dimensions_m": {
-        "w": 2.2,
-        "h": 0.85,
-        "l": 0.9
+        "w": 2.15,
+        "h": 0.8803,
+        "l": 0.7285
       },
       "obb_local": {
         "center": [
-          -0.0,
-          0.425,
-          -0.0
+          0.0,
+          0.4402,
+          -0.0001
         ],
         "half_extents": [
-          1.1,
-          0.425,
-          0.45
+          1.075,
+          0.4402,
+          0.3642
         ]
       },
       "allowed_support_types": [
         "HorizontalUp"
       ],
-      "clearance_front_m": 0.6,
+      "is_support_surface": false,
+      "against_wall": true,
+      "mass_kg": 69.93,
+      "clearance_m": {
+        "front": 0.8,
+        "back": 0.05,
+        "left": 0.25,
+        "right": 0.25
+      },
+      "clearance_front_m": 0.8,
       "mesh_stats": {
-        "raw_triangles": 18112,
-        "decimated_triangles": 6000,
-        "reduction_percent": 66.87,
-        "qem_time_ms": 3664.53,
-        "max_quadric_error": 0.0
+        "raw_triangles": 8004,
+        "decimated_triangles": 6628,
+        "lod2_triangles": 5143,
+        "reduction_percent": 17.19,
+        "sqrt_delta_max_mm": 2.458,
+        "e_dim_mm": 0.23,
+        "glb_size_kb": 271.3,
+        "qem_time_ms": 360.58,
+        "max_quadric_error": 6.043e-06
       }
     },
     {
       "id": "coffee_table",
-      "name": "Ban tra phong khach",
+      "name": "Ban tra",
       "category": "table",
+      "polyhaven_id": "CoffeeTable_01",
+      "source_url": "https://polyhaven.com/a/CoffeeTable_01",
+      "license": "CC0 1.0 Universal (Public Domain)",
       "model_glb": "processed_models/coffee_table.glb",
       "model_obj": "processed_models/coffee_table.obj",
+      "lods": {
+        "lod0_obj": "processed_models/coffee_table_lod0.obj",
+        "lod1_obj": "processed_models/coffee_table.obj",
+        "lod2_obj": "processed_models/coffee_table_lod2.obj",
+        "lod0_triangles": 10404,
+        "lod1_triangles": 5324,
+        "lod2_triangles": 3441
+      },
+      "textures": {
+        "diffuse": "textures/coffee_table_diff.jpg",
+        "normal": "textures/coffee_table_nor.jpg"
+      },
       "real_dimensions_m": {
-        "w": 1.2,
-        "h": 0.45,
-        "l": 0.65
+        "w": 1.2006,
+        "h": 0.4078,
+        "l": 0.7587
       },
       "obb_local": {
         "center": [
           -0.0,
-          0.225,
+          0.2039,
           0.0
         ],
         "half_extents": [
-          0.6,
-          0.225,
-          0.325
+          0.6003,
+          0.2039,
+          0.3793
         ]
       },
       "allowed_support_types": [
         "HorizontalUp"
       ],
+      "is_support_surface": true,
+      "against_wall": false,
+      "mass_kg": 19.75,
+      "clearance_m": {
+        "front": 0.45,
+        "back": 0.45,
+        "left": 0.4,
+        "right": 0.4
+      },
       "clearance_front_m": 0.45,
       "mesh_stats": {
-        "raw_triangles": 14960,
-        "decimated_triangles": 5000,
-        "reduction_percent": 66.58,
-        "qem_time_ms": 2375.2,
-        "max_quadric_error": 0.0
+        "raw_triangles": 10404,
+        "decimated_triangles": 5324,
+        "lod2_triangles": 3441,
+        "reduction_percent": 48.83,
+        "sqrt_delta_max_mm": 2.493,
+        "e_dim_mm": 0.614,
+        "glb_size_kb": 243.9,
+        "qem_time_ms": 593.77,
+        "max_quadric_error": 6.215e-06
       }
     },
     {
       "id": "armchair",
-      "name": "Ghe don thu gian",
+      "name": "Ghe don",
       "category": "chair",
+      "polyhaven_id": "ArmChair_01",
+      "source_url": "https://polyhaven.com/a/ArmChair_01",
+      "license": "CC0 1.0 Universal (Public Domain)",
       "model_glb": "processed_models/armchair.glb",
       "model_obj": "processed_models/armchair.obj",
+      "lods": {
+        "lod0_obj": "processed_models/armchair_lod0.obj",
+        "lod1_obj": "processed_models/armchair.obj",
+        "lod2_obj": "processed_models/armchair_lod2.obj",
+        "lod0_triangles": 5626,
+        "lod1_triangles": 4470,
+        "lod2_triangles": 3045
+      },
+      "textures": {
+        "diffuse": "textures/armchair_diff.jpg",
+        "normal": "textures/armchair_nor.jpg"
+      },
       "real_dimensions_m": {
-        "w": 0.88,
-        "h": 0.82,
-        "l": 0.84
+        "w": 0.7655,
+        "h": 0.9604,
+        "l": 0.69
       },
       "obb_local": {
         "center": [
-          0.0,
-          0.41,
-          -0.0
+          -0.0,
+          0.4802,
+          -0.0001
         ],
         "half_extents": [
-          0.44,
-          0.41,
-          0.42
+          0.3827,
+          0.4802,
+          0.345
         ]
       },
       "allowed_support_types": [
         "HorizontalUp"
       ],
-      "clearance_front_m": 0.5,
+      "is_support_surface": false,
+      "against_wall": false,
+      "mass_kg": 23.33,
+      "clearance_m": {
+        "front": 0.6,
+        "back": 0.1,
+        "left": 0.25,
+        "right": 0.25
+      },
+      "clearance_front_m": 0.6,
       "mesh_stats": {
-        "raw_triangles": 18752,
-        "decimated_triangles": 5000,
-        "reduction_percent": 73.34,
-        "qem_time_ms": 4277.56,
-        "max_quadric_error": 0.0
+        "raw_triangles": 5626,
+        "decimated_triangles": 4470,
+        "lod2_triangles": 3045,
+        "reduction_percent": 20.55,
+        "sqrt_delta_max_mm": 2.496,
+        "e_dim_mm": 0.753,
+        "glb_size_kb": 194.6,
+        "qem_time_ms": 252.03,
+        "max_quadric_error": 6.23e-06
       }
     },
     {
       "id": "tv_cabinet",
-      "name": "Ke TV phong khach",
+      "name": "Ke TV",
       "category": "cabinet",
+      "polyhaven_id": "ClassicConsole_01",
+      "source_url": "https://polyhaven.com/a/ClassicConsole_01",
+      "license": "CC0 1.0 Universal (Public Domain)",
       "model_glb": "processed_models/tv_cabinet.glb",
       "model_obj": "processed_models/tv_cabinet.obj",
+      "lods": {
+        "lod0_obj": "processed_models/tv_cabinet_lod0.obj",
+        "lod1_obj": "processed_models/tv_cabinet.obj",
+        "lod2_obj": "processed_models/tv_cabinet_lod2.obj",
+        "lod0_triangles": 7566,
+        "lod1_triangles": 6749,
+        "lod2_triangles": 5382
+      },
+      "textures": {
+        "diffuse": "textures/tv_cabinet_diff.jpg",
+        "normal": "textures/tv_cabinet_nor.jpg"
+      },
       "real_dimensions_m": {
-        "w": 1.8,
-        "h": 0.52,
-        "l": 0.44
+        "w": 1.55,
+        "h": 0.9534,
+        "l": 0.5919
       },
       "obb_local": {
         "center": [
-          -0.0,
-          0.26,
+          0.0,
+          0.4767,
           0.0
         ],
         "half_extents": [
-          0.9,
-          0.26,
-          0.22
+          0.775,
+          0.4767,
+          0.296
         ]
       },
       "allowed_support_types": [
         "HorizontalUp"
       ],
-      "clearance_front_m": 0.5,
+      "is_support_surface": true,
+      "against_wall": true,
+      "mass_kg": 30.06,
+      "clearance_m": {
+        "front": 0.65,
+        "back": 0.02,
+        "left": 0.15,
+        "right": 0.15
+      },
+      "clearance_front_m": 0.65,
       "mesh_stats": {
-        "raw_triangles": 14528,
-        "decimated_triangles": 5000,
-        "reduction_percent": 65.58,
-        "qem_time_ms": 4218.15,
-        "max_quadric_error": 0.0
+        "raw_triangles": 7566,
+        "decimated_triangles": 6749,
+        "lod2_triangles": 5382,
+        "reduction_percent": 10.8,
+        "sqrt_delta_max_mm": 2.494,
+        "e_dim_mm": 0.007,
+        "glb_size_kb": 276.7,
+        "qem_time_ms": 327.06,
+        "max_quadric_error": 6.222e-06
       }
     },
     {
       "id": "dining_table",
-      "name": "Ban an 4 cho",
+      "name": "Ban an",
       "category": "table",
+      "polyhaven_id": "round_wooden_table_01",
+      "source_url": "https://polyhaven.com/a/round_wooden_table_01",
+      "license": "CC0 1.0 Universal (Public Domain)",
       "model_glb": "processed_models/dining_table.glb",
       "model_obj": "processed_models/dining_table.obj",
+      "lods": {
+        "lod0_obj": "processed_models/dining_table_lod0.obj",
+        "lod1_obj": "processed_models/dining_table.obj",
+        "lod2_obj": "processed_models/dining_table_lod2.obj",
+        "lod0_triangles": 8640,
+        "lod1_triangles": 4047,
+        "lod2_triangles": 2956
+      },
+      "textures": {
+        "diffuse": "textures/dining_table_diff.jpg",
+        "normal": "textures/dining_table_nor.jpg"
+      },
       "real_dimensions_m": {
-        "w": 1.4,
-        "h": 0.75,
-        "l": 0.85
+        "w": 1.1995,
+        "h": 0.8615,
+        "l": 1.1996
       },
       "obb_local": {
         "center": [
-          -0.0,
-          0.375,
-          0.0
+          0.0,
+          0.4307,
+          -0.0001
         ],
         "half_extents": [
-          0.7,
-          0.375,
-          0.425
+          0.5998,
+          0.4307,
+          0.5998
         ]
       },
       "allowed_support_types": [
         "HorizontalUp"
       ],
+      "is_support_surface": true,
+      "against_wall": false,
+      "mass_kg": 52.53,
+      "clearance_m": {
+        "front": 0.75,
+        "back": 0.75,
+        "left": 0.75,
+        "right": 0.75
+      },
       "clearance_front_m": 0.75,
       "mesh_stats": {
-        "raw_triangles": 15504,
-        "decimated_triangles": 5500,
-        "reduction_percent": 64.53,
-        "qem_time_ms": 2578.84,
-        "max_quadric_error": 0.0
+        "raw_triangles": 8640,
+        "decimated_triangles": 4047,
+        "lod2_triangles": 2956,
+        "reduction_percent": 53.16,
+        "sqrt_delta_max_mm": 2.488,
+        "e_dim_mm": 0.47,
+        "glb_size_kb": 184.2,
+        "qem_time_ms": 468.02,
+        "max_quadric_error": 6.191e-06
       }
     },
     {
       "id": "bookshelf",
-      "name": "Ke sach dung",
+      "name": "Ke sach",
       "category": "shelf",
+      "polyhaven_id": "wooden_bookshelf_worn",
+      "source_url": "https://polyhaven.com/a/wooden_bookshelf_worn",
+      "license": "CC0 1.0 Universal (Public Domain)",
       "model_glb": "processed_models/bookshelf.glb",
       "model_obj": "processed_models/bookshelf.obj",
+      "lods": {
+        "lod0_obj": "processed_models/bookshelf_lod0.obj",
+        "lod1_obj": "processed_models/bookshelf.obj",
+        "lod2_obj": "processed_models/bookshelf_lod2.obj",
+        "lod0_triangles": 10106,
+        "lod1_triangles": 1819,
+        "lod2_triangles": 1819
+      },
+      "textures": {
+        "diffuse": "textures/bookshelf_diff.jpg",
+        "normal": "textures/bookshelf_nor.jpg"
+      },
       "real_dimensions_m": {
-        "w": 0.8,
+        "w": 1.1985,
         "h": 1.8,
-        "l": 0.34
+        "l": 0.5071
       },
       "obb_local": {
         "center": [
@@ -194,21 +352,34 @@
           0.0
         ],
         "half_extents": [
-          0.4,
+          0.5993,
           0.9,
-          0.17
+          0.2535
         ]
       },
       "allowed_support_types": [
         "HorizontalUp"
       ],
-      "clearance_front_m": 0.55,
+      "is_support_surface": false,
+      "against_wall": true,
+      "mass_kg": 40.29,
+      "clearance_m": {
+        "front": 0.65,
+        "back": 0.02,
+        "left": 0.15,
+        "right": 0.15
+      },
+      "clearance_front_m": 0.65,
       "mesh_stats": {
-        "raw_triangles": 18656,
-        "decimated_triangles": 5500,
-        "reduction_percent": 70.52,
-        "qem_time_ms": 12891.08,
-        "max_quadric_error": 0.0
+        "raw_triangles": 10106,
+        "decimated_triangles": 1819,
+        "lod2_triangles": 1819,
+        "reduction_percent": 82.0,
+        "sqrt_delta_max_mm": 1.812,
+        "e_dim_mm": 0.048,
+        "glb_size_kb": 137.2,
+        "qem_time_ms": 636.6,
+        "max_quadric_error": 3.285e-06
       }
     }
   ]

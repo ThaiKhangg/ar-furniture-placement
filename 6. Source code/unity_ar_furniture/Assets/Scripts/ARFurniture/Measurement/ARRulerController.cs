@@ -9,10 +9,10 @@ using ARFurniture.Experiment;
 namespace ARFurniture.Measurement
 {
     /// <summary>
-    /// Cong doan 3 - Thuat toan 3.5 (AR Ruler):
+    /// Cong doan 3 - Thuat toan 3.5 (AR Ruler v2):
     /// Doc ban do do sau D_t tu ARCore Depth API (AROcclusionManager), loc trung vi cua so 3x3,
-    /// chieu nguoc sang toa do 3D bang noi tai camera K^-1 (tuong tu DepthSource.cs cua DepthLab),
-    /// co co che du phong sang ARRaycastManager khi thiet bi khong ho tro Depth API.
+    /// chieu nguoc sang toa do 3D bang noi tai camera K^-1, co du phong sang ARRaycastManager,
+    /// va cho phep chon moc chuan groundtruth ngay tren UI de tinh & luu sai so thuc (cm) vao CSV.
     /// </summary>
     public class ARRulerController : MonoBehaviour
     {
@@ -28,10 +28,14 @@ namespace ARFurniture.Measurement
         [SerializeField] private float lineWidth = 0.008f;
         [SerializeField] private Color lineColor = new Color(0.11f, 0.72f, 0.45f, 1f);
 
+        [Header("Cac moc do chuan (met) de danh gia sai so tren may that")]
+        [SerializeField] private float[] groundtruthPresetsMeters = { 0.50f, 0.80f, 1.00f, 1.20f, 1.50f, 2.00f, 2.50f, 3.00f };
+
         private readonly List<ARRaycastHit> m_RaycastHits = new List<ARRaycastHit>();
         private readonly float[] m_MedianBuffer = new float[9];
         private readonly byte[] m_FloatBytes = new byte[4];
 
+        private int m_PresetIndex = 2; // Mac dinh 1.00 m
         private bool m_HasPointA;
         private bool m_HasPointB;
         private Vector3 m_PointA;
@@ -39,7 +43,12 @@ namespace ARFurniture.Measurement
 
         public bool HasMeasurement => m_HasPointA && m_HasPointB;
         public float LastDistanceMeters { get; private set; }
+        public float LastErrorCm { get; private set; }
         public bool LastUsedDepthApi { get; private set; }
+        public float SelectedGroundtruthMeters =>
+            (groundtruthPresetsMeters != null && groundtruthPresetsMeters.Length > 0)
+                ? groundtruthPresetsMeters[m_PresetIndex % groundtruthPresetsMeters.Length]
+                : 1.00f;
 
         private void Awake()
         {
@@ -52,9 +61,14 @@ namespace ARFurniture.Measurement
             EnsureLineRenderer();
         }
 
-        /// <summary>
-        /// Xu ly cham man hinh de chon diem A hoac diem B trong che do thuoc do AR Ruler.
-        /// </summary>
+        public void CycleGroundtruthPreset()
+        {
+            if (groundtruthPresetsMeters == null || groundtruthPresetsMeters.Length == 0) return;
+            m_PresetIndex = (m_PresetIndex + 1) % groundtruthPresetsMeters.Length;
+            if (HasMeasurement)
+                LastErrorCm = Mathf.Abs(LastDistanceMeters - SelectedGroundtruthMeters) * 100f;
+        }
+
         public bool TryPickScreenPoint(Vector2 screenPos)
         {
             if (!TryGetWorldPoint(screenPos, out Vector3 worldPt, out bool usedDepth))
@@ -68,6 +82,7 @@ namespace ARFurniture.Measurement
                 m_HasPointA = true;
                 m_HasPointB = false;
                 LastDistanceMeters = 0f;
+                LastErrorCm = 0f;
                 UpdateVisuals();
             }
             else
@@ -75,10 +90,12 @@ namespace ARFurniture.Measurement
                 m_PointB = worldPt;
                 m_HasPointB = true;
                 LastDistanceMeters = Vector3.Distance(m_PointA, m_PointB);
+                float gt = SelectedGroundtruthMeters;
+                LastErrorCm = Mathf.Abs(LastDistanceMeters - gt) * 100f;
                 UpdateVisuals();
 
                 if (metricsLogger != null)
-                    metricsLogger.LogRulerMeasurement(LastDistanceMeters, 0f, usedDepth);
+                    metricsLogger.LogRulerMeasurement(LastDistanceMeters, gt, usedDepth);
             }
             return true;
         }
@@ -88,13 +105,10 @@ namespace ARFurniture.Measurement
             m_HasPointA = false;
             m_HasPointB = false;
             LastDistanceMeters = 0f;
+            LastErrorCm = 0f;
             if (rulerLine != null) rulerLine.positionCount = 0;
         }
 
-        /// <summary>
-        /// Thuat toan 3.5: Uu tien doc D_t + loc trung vi 3x3 + chieu nguoc 3D bang K^-1;
-        /// neu du lieu sau khong hop le thi tu dong fallback ve Raycast mat phang san.
-        /// </summary>
         public bool TryGetWorldPoint(Vector2 screenPos, out Vector3 worldPoint, out bool usedDepthApi)
         {
             if (TryUnprojectFromDepthMap(screenPos, out worldPoint))
@@ -133,14 +147,12 @@ namespace ARFurniture.Measurement
                 float vNorm = Mathf.Clamp01(screenPos.y / Mathf.Max(1, Screen.height));
 
                 int depthX = Mathf.Clamp(Mathf.RoundToInt(uNorm * (depthImage.width - 1)), 0, depthImage.width - 1);
-                // Anh depth cua camera goc tren-trai, man hinh Unity goc duoi-trai
                 int depthY = Mathf.Clamp(Mathf.RoundToInt((1f - vNorm) * (depthImage.height - 1)), 0, depthImage.height - 1);
 
                 float medianDepthMeters = SampleMedian3x3Meters(depthImage, depthX, depthY);
                 if (medianDepthMeters <= 0.1f || medianDepthMeters > 8.0f)
                     return false;
 
-                // Quy doi noi tai tu do phan giai anh camera sang do phan giai ban do do sau
                 float scaleX = (float)depthImage.width / Mathf.Max(1, intrinsics.resolution.x);
                 float scaleY = (float)depthImage.height / Mathf.Max(1, intrinsics.resolution.y);
 
@@ -149,24 +161,20 @@ namespace ARFurniture.Measurement
                 float cx = intrinsics.principalPoint.x * scaleX;
                 float cy = intrinsics.principalPoint.y * scaleY;
 
-                // Cong thuc chieu nguoc P_cam = z * K^-1 [u, v, 1]^T (dong bo voi DepthSource.ComputeVertex)
-                float camX = (depthX - cx) * medianDepthMeters / Mathf.Max(fx, 1e-4f);
-                float camY = -(depthY - cy) * medianDepthMeters / Mathf.Max(fy, 1e-4f);
-                Vector3 camPoint = new Vector3(camX, camY, medianDepthMeters);
+                if (fx <= 1e-3f || fy <= 1e-3f)
+                    return false;
 
-                worldPoint = arCamera.transform.TransformPoint(camPoint);
+                float camX = (depthX - cx) * medianDepthMeters / fx;
+                float camY = (cy - depthY) * medianDepthMeters / fy;
+                float camZ = medianDepthMeters;
+
+                worldPoint = arCamera.transform.TransformPoint(new Vector3(camX, camY, camZ));
                 return true;
             }
         }
 
         private float SampleMedian3x3Meters(XRCpuImage depthImage, int cx, int cy)
         {
-            XRCpuImage.Plane plane = depthImage.GetPlane(0);
-            NativeArray<byte> raw = plane.data;
-            int rowStride = plane.rowStride;
-            int pixelStride = plane.pixelStride;
-            bool isFloat32 = depthImage.format == XRCpuImage.Format.DepthFloat32;
-
             int count = 0;
             for (int dy = -1; dy <= 1; dy++)
             {
@@ -174,26 +182,9 @@ namespace ARFurniture.Measurement
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     int px = Mathf.Clamp(cx + dx, 0, depthImage.width - 1);
-                    int byteIdx = py * rowStride + px * pixelStride;
-
-                    float zMeters;
-                    if (isFloat32)
-                    {
-                        m_FloatBytes[0] = raw[byteIdx];
-                        m_FloatBytes[1] = raw[byteIdx + 1];
-                        m_FloatBytes[2] = raw[byteIdx + 2];
-                        m_FloatBytes[3] = raw[byteIdx + 3];
-                        zMeters = BitConverter.ToSingle(m_FloatBytes, 0);
-                    }
-                    else
-                    {
-                        // DepthUint16 luu don vi milimet -> doi sang met (* 0.001)
-                        ushort mm = (ushort)(raw[byteIdx] | (raw[byteIdx + 1] << 8));
-                        zMeters = mm * 0.001f;
-                    }
-
-                    if (zMeters > 0.05f && !float.IsNaN(zMeters) && !float.IsInfinity(zMeters))
-                        m_MedianBuffer[count++] = zMeters;
+                    float d = ReadDepthPixelMeters(depthImage, px, py);
+                    if (d > 0.1f && d < 10.0f)
+                        m_MedianBuffer[count++] = d;
                 }
             }
 
@@ -202,19 +193,46 @@ namespace ARFurniture.Measurement
             return m_MedianBuffer[count / 2];
         }
 
+        private float ReadDepthPixelMeters(XRCpuImage depthImage, int x, int y)
+        {
+            XRCpuImage.Plane plane = depthImage.GetPlane(0);
+            int pixelStride = plane.pixelStride;
+            int rowStride = plane.rowStride;
+            NativeArray<byte> data = plane.data;
+
+            int byteIndex = y * rowStride + x * pixelStride;
+            if (byteIndex < 0 || byteIndex + pixelStride > data.Length)
+                return 0f;
+
+            if (depthImage.format == XRCpuImage.Format.DepthUint16 && pixelStride >= 2)
+            {
+                ushort mm = (ushort)(data[byteIndex] | (data[byteIndex + 1] << 8));
+                return mm * 0.001f;
+            }
+            if (depthImage.format == XRCpuImage.Format.DepthFloat32 && pixelStride >= 4)
+            {
+                m_FloatBytes[0] = data[byteIndex];
+                m_FloatBytes[1] = data[byteIndex + 1];
+                m_FloatBytes[2] = data[byteIndex + 2];
+                m_FloatBytes[3] = data[byteIndex + 3];
+                return BitConverter.ToSingle(m_FloatBytes, 0);
+            }
+            return 0f;
+        }
+
         private void EnsureLineRenderer()
         {
             if (rulerLine != null) return;
-            GameObject lineObj = new GameObject("ARRulerLine");
-            lineObj.transform.SetParent(transform, false);
-            rulerLine = lineObj.AddComponent<LineRenderer>();
+            GameObject go = new GameObject("ARRulerLine");
+            go.transform.SetParent(transform, false);
+            rulerLine = go.AddComponent<LineRenderer>();
+            rulerLine.useWorldSpace = true;
             rulerLine.startWidth = lineWidth;
             rulerLine.endWidth = lineWidth;
-            rulerLine.useWorldSpace = true;
-            rulerLine.positionCount = 0;
             rulerLine.material = new Material(Shader.Find("Sprites/Default"));
             rulerLine.startColor = lineColor;
             rulerLine.endColor = lineColor;
+            rulerLine.positionCount = 0;
         }
 
         private void UpdateVisuals()
@@ -233,4 +251,3 @@ namespace ARFurniture.Measurement
         }
     }
 }
-

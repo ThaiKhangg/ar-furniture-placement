@@ -1,35 +1,63 @@
 {
   "id": "sofa_3seat",
-  "name": "Sofa 3 cho ngoi",
+  "name": "Sofa 3 cho",
   "category": "sofa",
+  "polyhaven_id": "sofa_03",
+  "source_url": "https://polyhaven.com/a/sofa_03",
+  "license": "CC0 1.0 Universal (Public Domain)",
   "model_glb": "processed_models/sofa_3seat.glb",
   "model_obj": "processed_models/sofa_3seat.obj",
+  "lods": {
+    "lod0_obj": "processed_models/sofa_3seat_lod0.obj",
+    "lod1_obj": "processed_models/sofa_3seat.obj",
+    "lod2_obj": "processed_models/sofa_3seat_lod2.obj",
+    "lod0_triangles": 8004,
+    "lod1_triangles": 6628,
+    "lod2_triangles": 5143
+  },
+  "textures": {
+    "diffuse": "textures/sofa_3seat_diff.jpg",
+    "normal": "textures/sofa_3seat_nor.jpg"
+  },
   "real_dimensions_m": {
-    "w": 2.2,
-    "h": 0.85,
-    "l": 0.9
+    "w": 2.15,
+    "h": 0.8803,
+    "l": 0.7285
   },
   "obb_local": {
     "center": [
-      -0.0,
-      0.425,
-      -0.0
+      0.0,
+      0.4402,
+      -0.0001
     ],
     "half_extents": [
-      1.1,
-      0.425,
-      0.45
+      1.075,
+      0.4402,
+      0.3642
     ]
   },
   "allowed_support_types": [
     "HorizontalUp"
   ],
-  "clearance_front_m": 0.6,
+  "is_support_surface": false,
+  "against_wall": true,
+  "mass_kg": 69.93,
+  "clearance_m": {
+    "front": 0.8,
+    "back": 0.05,
+    "left": 0.25,
+    "right": 0.25
+  },
+  "clearance_front_m": 0.8,
   "mesh_stats": {
-    "raw_triangles": 18112,
-    "decimated_triangles": 6000,
-    "reduction_percent": 66.87,
-    "qem_time_ms": 3664.53,
-    "max_quadric_error": 0.0
+    "raw_triangles": 8004,
+    "decimated_triangles": 6628,
+    "lod2_triangles": 5143,
+    "reduction_percent": 17.19,
+    "sqrt_delta_max_mm": 2.458,
+    "e_dim_mm": 0.23,
+    "glb_size_kb": 271.3,
+    "qem_time_ms": 360.58,
+    "max_quadric_error": 6.043e-06
   }
 }

@@ -1,35 +1,63 @@
 {
   "id": "armchair",
-  "name": "Ghe don thu gian",
+  "name": "Ghe don",
   "category": "chair",
+  "polyhaven_id": "ArmChair_01",
+  "source_url": "https://polyhaven.com/a/ArmChair_01",
+  "license": "CC0 1.0 Universal (Public Domain)",
   "model_glb": "processed_models/armchair.glb",
   "model_obj": "processed_models/armchair.obj",
+  "lods": {
+    "lod0_obj": "processed_models/armchair_lod0.obj",
+    "lod1_obj": "processed_models/armchair.obj",
+    "lod2_obj": "processed_models/armchair_lod2.obj",
+    "lod0_triangles": 5626,
+    "lod1_triangles": 4470,
+    "lod2_triangles": 3045
+  },
+  "textures": {
+    "diffuse": "textures/armchair_diff.jpg",
+    "normal": "textures/armchair_nor.jpg"
+  },
   "real_dimensions_m": {
-    "w": 0.88,
-    "h": 0.82,
-    "l": 0.84
+    "w": 0.7655,
+    "h": 0.9604,
+    "l": 0.69
   },
   "obb_local": {
     "center": [
-      0.0,
-      0.41,
-      -0.0
+      -0.0,
+      0.4802,
+      -0.0001
     ],
     "half_extents": [
-      0.44,
-      0.41,
-      0.42
+      0.3827,
+      0.4802,
+      0.345
     ]
   },
   "allowed_support_types": [
     "HorizontalUp"
   ],
-  "clearance_front_m": 0.5,
+  "is_support_surface": false,
+  "against_wall": false,
+  "mass_kg": 23.33,
+  "clearance_m": {
+    "front": 0.6,
+    "back": 0.1,
+    "left": 0.25,
+    "right": 0.25
+  },
+  "clearance_front_m": 0.6,
   "mesh_stats": {
-    "raw_triangles": 18752,
-    "decimated_triangles": 5000,
-    "reduction_percent": 73.34,
-    "qem_time_ms": 4277.56,
-    "max_quadric_error": 0.0
+    "raw_triangles": 5626,
+    "decimated_triangles": 4470,
+    "lod2_triangles": 3045,
+    "reduction_percent": 20.55,
+    "sqrt_delta_max_mm": 2.496,
+    "e_dim_mm": 0.753,
+    "glb_size_kb": 194.6,
+    "qem_time_ms": 252.03,
+    "max_quadric_error": 6.23e-06
   }
 }
