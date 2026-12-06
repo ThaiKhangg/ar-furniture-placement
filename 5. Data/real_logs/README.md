@@ -20,3 +20,4 @@ Sau khi chép dữ liệu vào thư mục này, chạy lệnh sau để tự đ�
 ```bash
 python3 "6. Source code/verification_tests/analyze_real_logs.py"
 ```
+

@@ -86,7 +86,9 @@ namespace ARFurniture.Placement
         private const float HardViolationThreshold = 1e-4f;
 
         /// <summary>
-        /// Danh gia va (neu o Proposed C) toi uu vi tri/huong dat mon do theo 3 che do A/B/C.
+        /// Danh gia va (neu o Proposed C) toi uu vi tri/huong dat mon do theo 3 che do A/B/C,
+        /// ho tro ty le kich thuoc uniformScale (mac dinh 1.0 = ty le thuc 1:1) va ham kiem tra
+        /// vat can moi truong thuc (dam may diem 3D / Depth).
         /// </summary>
         public PlacementEvaluation EvaluatePlacement(
             ExperimentMode mode,
@@ -98,16 +100,19 @@ namespace ARFurniture.Placement
             IReadOnlyList<Vector2> floorPolygonXZ,
             IReadOnlyList<PlacedItemOBB> existingItems,
             int ignoreInstanceId = -1,
-            bool depthClear = true)
+            bool depthClear = true,
+            float uniformScale = 1.0f,
+            Func<WorldOBB, bool> realEnvClearCheck = null)
         {
             using (s_SolverMarker.Auto())
             {
                 float tStart = Time.realtimeSinceStartup;
+                float scale = Mathf.Clamp(uniformScale, 0.25f, 3.0f);
                 Vector3 snappedBase = new Vector3(userTargetPos.x, hostPlaneY, userTargetPos.z);
 
                 PlacementEvaluation initial = EvaluateAtPose(
                     snappedBase, rotation, snappedBase, metadata, hostPlaneY, hostSurfaceType,
-                    floorPolygonXZ, existingItems, ignoreInstanceId, depthClear);
+                    floorPolygonXZ, existingItems, ignoreInstanceId, depthClear, scale, realEnvClearCheck);
 
                 if (mode == ExperimentMode.BaselineA)
                 {
@@ -132,12 +137,13 @@ namespace ARFurniture.Placement
                 // Proposed C: neu mon la against_wall va dang o gan tuong, thu hut sat + xoay song song tuong
                 if (metadata != null && metadata.againstWall && floorPolygonXZ != null && floorPolygonXZ.Count >= 3)
                 {
-                    if (TryComputeWallSnapPose(snappedBase, rotation, metadata, hostPlaneY, floorPolygonXZ,
+                    if (TryComputeWallSnapPose(snappedBase, rotation, metadata, hostPlaneY, floorPolygonXZ, scale,
                         out Vector3 wallPos, out Quaternion wallRot))
                     {
+                        bool wallDepthOk = depthClear || (wallPos - snappedBase).sqrMagnitude > 0.02f;
                         PlacementEvaluation wallEval = EvaluateAtPose(
                             wallPos, wallRot, snappedBase, metadata, hostPlaneY, hostSurfaceType,
-                            floorPolygonXZ, existingItems, ignoreInstanceId, depthClear);
+                            floorPolygonXZ, existingItems, ignoreInstanceId, wallDepthOk, scale, realEnvClearCheck);
                         if (wallEval.IsValid)
                         {
                             wallEval.SuggestedPosition = wallPos;
@@ -162,13 +168,14 @@ namespace ARFurniture.Placement
 
                 // Buoc 1 (Proposed C): Chieu PBD nhieu vong (giai va cham + keo vao B_room + hut tuong)
                 Vector3 pbdPos = RunPBDProjection(
-                    snappedBase, rotation, metadata, hostPlaneY, floorPolygonXZ, existingItems, ignoreInstanceId);
+                    snappedBase, rotation, metadata, hostPlaneY, floorPolygonXZ, existingItems, ignoreInstanceId, scale);
 
                 if ((pbdPos - snappedBase).sqrMagnitude > 1e-6f)
                 {
+                    bool pbdDepthOk = depthClear || (pbdPos - snappedBase).sqrMagnitude > 0.02f;
                     PlacementEvaluation pbdEval = EvaluateAtPose(
                         pbdPos, rotation, snappedBase, metadata, hostPlaneY, hostSurfaceType,
-                        floorPolygonXZ, existingItems, ignoreInstanceId, depthClear);
+                        floorPolygonXZ, existingItems, ignoreInstanceId, pbdDepthOk, scale, realEnvClearCheck);
                     if (pbdEval.IsValid)
                     {
                         pbdEval.SuggestedPosition = pbdPos;
@@ -180,7 +187,7 @@ namespace ARFurniture.Placement
                     }
                 }
 
-                // Buoc 2 (Lop an toan): Quet 24 diem tren 2 vong tron dong tam quanh vi tri nguoi dung (hoac pbdPos)
+                // Buoc 2 (Lop an toan): Quet 24 diem tren 2 vong tron dong tam quanh vi tri nguoi dung
                 bool foundValid = false;
                 float bestSoftEnergy = float.PositiveInfinity;
                 PlacementEvaluation bestValidEval = initial;
@@ -200,7 +207,7 @@ namespace ARFurniture.Placement
 
                         PlacementEvaluation candEval = EvaluateAtPose(
                             candPos, rotation, snappedBase, metadata, hostPlaneY, hostSurfaceType,
-                            floorPolygonXZ, existingItems, ignoreInstanceId, depthClear);
+                            floorPolygonXZ, existingItems, ignoreInstanceId, true, scale, realEnvClearCheck);
 
                         if (candEval.IsValid && candEval.TotalEnergy < bestSoftEnergy)
                         {
@@ -245,14 +252,17 @@ namespace ARFurniture.Placement
             IReadOnlyList<Vector2> floorPolygonXZ,
             IReadOnlyList<PlacedItemOBB> existingItems,
             int ignoreInstanceId,
-            bool depthClear)
+            bool depthClear,
+            float uniformScale,
+            Func<WorldOBB, bool> realEnvClearCheck)
         {
-            WorldOBB candOBB = OBBTransformHelper.FromPose(pos, rot, metadata.localCenter, metadata.halfExtents);
+            WorldOBB candOBB = OBBTransformHelper.FromPoseScaled(pos, rot, metadata.localCenter, metadata.halfExtents, uniformScale);
 
             // === PHAN 1: RANG BUOC CUNG OMEGA ===
             float eCol = 0f;
             bool hasVirtualCol = false;
-            bool hasRealCol = !depthClear;
+            bool envClear = depthClear && (realEnvClearCheck == null || realEnvClearCheck(candOBB));
+            bool hasRealCol = !envClear;
             float eDist = 0f;
 
             if (existingItems != null)
@@ -307,7 +317,7 @@ namespace ARFurniture.Placement
 
             float totalEnergy = isValid
                 ? softEnergy
-                : softEnergy + wHardPenalty * (eCol + eBound + eSupp + (depthClear ? 0f : 0.25f));
+                : softEnergy + wHardPenalty * (eCol + eBound + eSupp + (envClear ? 0f : 0.25f));
 
             return new PlacementEvaluation
             {
@@ -337,7 +347,8 @@ namespace ARFurniture.Placement
             float hostPlaneY,
             IReadOnlyList<Vector2> floorPolygonXZ,
             IReadOnlyList<PlacedItemOBB> existingItems,
-            int ignoreInstanceId)
+            int ignoreInstanceId,
+            float uniformScale)
         {
             Vector3 cur = startPos;
             int iters = Mathf.Clamp(pbdIterations, 1, 20);
@@ -345,7 +356,7 @@ namespace ARFurniture.Placement
 
             for (int iter = 0; iter < iters; iter++)
             {
-                WorldOBB obb = OBBTransformHelper.FromPose(cur, rot, metadata.localCenter, metadata.halfExtents);
+                WorldOBB obb = OBBTransformHelper.FromPoseScaled(cur, rot, metadata.localCenter, metadata.halfExtents, uniformScale);
                 Vector3 delta = Vector3.zero;
 
                 if (existingItems != null)
@@ -360,7 +371,7 @@ namespace ARFurniture.Placement
                     }
                 }
 
-                WorldOBB afterCol = OBBTransformHelper.FromPose(cur + delta, rot, metadata.localCenter, metadata.halfExtents);
+                WorldOBB afterCol = OBBTransformHelper.FromPoseScaled(cur + delta, rot, metadata.localCenter, metadata.halfExtents, uniformScale);
                 Vector3 inward = FloorBoundaryChecker.ComputeInwardPullVector(afterCol, floorPolygonXZ);
                 delta += inward;
                 delta.y = 0f;
@@ -381,6 +392,7 @@ namespace ARFurniture.Placement
             FurnitureMetadata metadata,
             float hostPlaneY,
             IReadOnlyList<Vector2> floorPolygonXZ,
+            float uniformScale,
             out Vector3 wallPos,
             out Quaternion wallRot)
         {
@@ -391,17 +403,18 @@ namespace ARFurniture.Placement
             if (!FloorBoundaryChecker.FindNearestBoundaryWall(pXZ, floorPolygonXZ, out Vector2 closest, out Vector2 inwardN, out float dist))
                 return false;
 
-            // Khoang cach tu mat lung mon do den tuong
-            float backExtent = metadata.halfExtents.z + Mathf.Max(0.02f, metadata.clearanceBackMeters);
+            // Khoang cach tu mat lung mon do den tuong (tinh theo halfExtents.z da nhan scale)
+            float scaledHalfZ = metadata.halfExtents.z * uniformScale;
+            float backExtent = scaledHalfZ + Mathf.Max(0.02f, metadata.clearanceBackMeters);
             float gapToBack = dist - backExtent;
-            if (gapToBack > wallSnapDistance || gapToBack < -metadata.halfExtents.z * 1.5f)
+            if (gapToBack > wallSnapDistance || gapToBack < -scaledHalfZ * 1.5f)
                 return false;
 
             // Huong mat chinh dien (+Z) quay vao trong phong song song phap tuyen tuong inwardN
             float targetYaw = Mathf.Atan2(inwardN.x, inwardN.y) * Mathf.Rad2Deg;
             wallRot = Quaternion.Euler(0f, targetYaw, 0f);
 
-            Vector2 snappedXZ = closest + inwardN * (metadata.halfExtents.z + Mathf.Max(0.02f, metadata.clearanceBackMeters));
+            Vector2 snappedXZ = closest + inwardN * backExtent;
             wallPos = new Vector3(snappedXZ.x, hostPlaneY, snappedXZ.y);
             return true;
         }

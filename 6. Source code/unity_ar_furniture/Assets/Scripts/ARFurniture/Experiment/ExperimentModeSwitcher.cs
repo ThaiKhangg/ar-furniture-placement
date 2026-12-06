@@ -94,9 +94,9 @@ namespace ARFurniture.Experiment
         {
             return currentMode switch
             {
-                ExperimentMode.BaselineA => "Baseline A (Naive)",
-                ExperimentMode.ProposedB => "Proposed B (Checked)",
-                _ => "Proposed C (Suggested)"
+                ExperimentMode.BaselineA => "A: Tự do",
+                ExperimentMode.ProposedB => "B: Chặn lỗi",
+                _ => "C: Tự hút"
             };
         }
     }

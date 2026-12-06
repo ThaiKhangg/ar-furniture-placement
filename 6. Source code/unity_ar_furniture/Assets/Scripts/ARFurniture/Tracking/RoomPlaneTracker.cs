@@ -2,46 +2,84 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
+using ARFurniture.Geometry;
+using ARFurniture.Placement;
 
 namespace ARFurniture.Tracking
 {
     /// <summary>
-    /// Cong doan 2: Theo doi va phan loai mat phang ngang (san) / mat phang dung (tuong)
-    /// tu ARPlaneManager (AR Foundation 6, tuong thich ARFeatheredPlaneMeshVisualizer).
-    /// Trich xuat da giac bien san B_floor o toa do the gioi (X, Z) cho FloorBoundaryChecker.
+    /// Cong doan 2 (v3): Phan loai thong minh giua SAN THUC TE va DO VAT THUC TE da co trong phong:
+    /// 1. San chinh (PrimaryFloorPlane): mat phang HorizontalUp co do cao Y THAP NHAT (khong chon nham mat ban/giuong cao).
+    /// 2. Mat phang cao hon san > elevatedObstacleThreshold (0.16m): tu dong phan loai la do vat that (ban/giuong/ghe that),
+    ///    doi mau cam/do canh bao va sinh OBB vat can thuc (IsRealObstacle = true) keo tu san len toi do cao mat do.
+    /// 3. Dam may diem dac trung 3D (ARPointCloudManager): thu thap cac diem 3D lo lung trong khoang [y_floor+0.14m, y_floor+1.45m]
+    ///    de phat hien vat can thuc ke ca khi khong co Depth API hoac vat can khong tao thanh mat phang phang.
     /// </summary>
     public class RoomPlaneTracker : MonoBehaviour
     {
         [SerializeField] private ARPlaneManager planeManager;
+        [SerializeField] private ARPointCloudManager pointCloudManager;
 
+        [Header("Nguong phan loai san vs vat can thuc")]
         [Tooltip("Dien tich toi thieu (m^2) de mot mat phang ngang duoc coi la san chinh.")]
-        [SerializeField] private float minFloorArea = 0.25f;
+        [SerializeField] private float minFloorArea = 0.20f;
 
-        private readonly List<ARPlane> m_HorizontalPlanes = new List<ARPlane>();
+        [Tooltip("Chenh lech do cao toi da (m) giua cac manh cung thuoc mat san.")]
+        [SerializeField] private float floorElevationTolerance = 0.14f;
+
+        [Tooltip("Mat phang ngang cao hon san qua nguong nay (m) duoc coi la mat do vat thuc te (ban, giuong, ghe).")]
+        [SerializeField] private float elevatedObstacleMinHeight = 0.16f;
+
+        [Header("Vat lieu phan biet truc quan: Xanh = San trong, Cam/Do = Do that, Xanh nhat = Tuong")]
+        [SerializeField] private Material floorPlaneMaterial;
+        [SerializeField] private Material obstaclePlaneMaterial;
+        [SerializeField] private Material wallPlaneMaterial;
+
+        [Header("Dam may diem 3D phat hien vat can thuc (hoat dong tren moi may ARCore)")]
+        [SerializeField] private float minFeatureHeightAboveFloor = 0.14f;
+        [SerializeField] private float maxFeatureHeightAboveFloor = 1.45f;
+        [SerializeField] private int featurePointObstacleThreshold = 6;
+
+        private readonly List<ARPlane> m_FloorPlanes = new List<ARPlane>();
+        private readonly List<ARPlane> m_ElevatedObstaclePlanes = new List<ARPlane>();
         private readonly List<ARPlane> m_VerticalPlanes = new List<ARPlane>();
         private readonly List<Vector2> m_PrimaryFloorBoundaryXZ = new List<Vector2>();
+        private readonly List<PlacedItemOBB> m_AutoRealObstacles = new List<PlacedItemOBB>();
+
+        private const int MaxStoredFeaturePoints = 600;
+        private readonly Vector3[] m_FeaturePoints = new Vector3[MaxStoredFeaturePoints];
+        private int m_FeaturePointWriteIdx;
+        private int m_FeaturePointCount;
 
         public ARPlane PrimaryFloorPlane { get; private set; }
-        public float FloorY => PrimaryFloorPlane != null ? PrimaryFloorPlane.transform.position.y : 0f;
+        public bool HasFloorPlane => PrimaryFloorPlane != null;
+        public float FloorY { get; private set; }
+        public int AutoRealObstacleCount => m_AutoRealObstacles.Count;
+        public int TrackedElevatedFeatureCount => m_FeaturePointCount;
         public IReadOnlyList<Vector2> PrimaryFloorBoundaryXZ => m_PrimaryFloorBoundaryXZ;
         public IReadOnlyList<ARPlane> VerticalWallPlanes => m_VerticalPlanes;
+        public IReadOnlyList<PlacedItemOBB> AutoRealObstacles => m_AutoRealObstacles;
 
         private void Awake()
         {
-            if (planeManager == null)
-                planeManager = FindAnyObjectByType<ARPlaneManager>();
+            if (planeManager == null) planeManager = FindAnyObjectByType<ARPlaneManager>();
+            if (pointCloudManager == null) pointCloudManager = FindAnyObjectByType<ARPointCloudManager>();
         }
 
         private void OnEnable()
         {
             if (planeManager != null)
                 planeManager.trackablesChanged.AddListener(OnPlanesChanged);
+            if (pointCloudManager != null)
+                pointCloudManager.trackablesChanged.AddListener(OnPointCloudsChanged);
         }
 
         private void OnDisable()
         {
             if (planeManager != null)
                 planeManager.trackablesChanged.RemoveListener(OnPlanesChanged);
+            if (pointCloudManager != null)
+                pointCloudManager.trackablesChanged.RemoveListener(OnPointCloudsChanged);
         }
 
         private void OnPlanesChanged(ARTrackablesChangedEventArgs<ARPlane> args)
@@ -49,17 +87,58 @@ namespace ARFurniture.Tracking
             RefreshPlaneLists();
         }
 
+        private void OnPointCloudsChanged(ARTrackablesChangedEventArgs<ARPointCloud> args)
+        {
+            if (!HasFloorPlane) return;
+
+            foreach (var pc in args.added)
+                IngestPointCloud(pc);
+            foreach (var pc in args.updated)
+                IngestPointCloud(pc);
+        }
+
+        private void IngestPointCloud(ARPointCloud pc)
+        {
+            if (pc == null || !pc.positions.HasValue) return;
+            var positions = pc.positions.Value;
+            var confidences = pc.confidenceValues;
+            bool hasConf = confidences.HasValue && confidences.Value.Length == positions.Length;
+
+            float yMin = FloorY + minFeatureHeightAboveFloor;
+            float yMax = FloorY + maxFeatureHeightAboveFloor;
+
+            for (int i = 0; i < positions.Length; i++)
+            {
+                if (hasConf && confidences.Value[i] < 0.25f)
+                    continue;
+                Vector3 pt = positions[i];
+                if (pt.y < yMin || pt.y > yMax)
+                    continue;
+
+                m_FeaturePoints[m_FeaturePointWriteIdx] = pt;
+                m_FeaturePointWriteIdx = (m_FeaturePointWriteIdx + 1) % MaxStoredFeaturePoints;
+                if (m_FeaturePointCount < MaxStoredFeaturePoints)
+                    m_FeaturePointCount++;
+            }
+        }
+
         /// <summary>
-        /// Cap nhat danh sach san/tuong va chon mat phang ngang lon nhat (hoac thap nhat) lam san chinh.
+        /// Phan loai toan bo mat phang theo do cao:
+        /// - Mat phang HorizontalUp co do cao Y thap nhat (dien tich >= minFloorArea) -> SAN CHINH.
+        /// - Cac mat phang HorizontalUp cao hon san > elevatedObstacleMinHeight -> VAT CAN THUC TU DONG (ban/giuong that).
         /// </summary>
         public void RefreshPlaneLists()
         {
-            m_HorizontalPlanes.Clear();
+            m_FloorPlanes.Clear();
+            m_ElevatedObstaclePlanes.Clear();
             m_VerticalPlanes.Clear();
+            m_AutoRealObstacles.Clear();
             if (planeManager == null) return;
 
-            ARPlane bestFloor = null;
-            float bestScore = -1f;
+            // Buoc 1: Tim do cao thap nhat trong cac mat phang ngang hop le
+            float lowestY = float.PositiveInfinity;
+            ARPlane fallbackAnyFloor = null;
+            float fallbackLowestY = float.PositiveInfinity;
 
             foreach (var plane in planeManager.trackables)
             {
@@ -68,27 +147,202 @@ namespace ARFurniture.Tracking
 
                 if (plane.alignment == PlaneAlignment.HorizontalUp)
                 {
-                    m_HorizontalPlanes.Add(plane);
                     float area = plane.size.x * plane.size.y;
-                    if (area >= minFloorArea && area > bestScore)
+                    float y = plane.transform.position.y;
+                    if (y < fallbackLowestY)
                     {
-                        bestScore = area;
-                        bestFloor = plane;
+                        fallbackLowestY = y;
+                        fallbackAnyFloor = plane;
                     }
+                    if (area >= minFloorArea && y < lowestY)
+                        lowestY = y;
                 }
                 else if (plane.alignment == PlaneAlignment.Vertical)
                 {
                     m_VerticalPlanes.Add(plane);
+                    ApplyVerticalWallVisual(plane);
                 }
             }
 
-            PrimaryFloorPlane = bestFloor;
+            if (float.IsPositiveInfinity(lowestY))
+            {
+                if (fallbackAnyFloor == null)
+                {
+                    PrimaryFloorPlane = null;
+                    m_PrimaryFloorBoundaryXZ.Clear();
+                    return;
+                }
+                lowestY = fallbackLowestY;
+            }
+
+            // Buoc 2: Chon manh san lon nhat trong dai do cao [lowestY, lowestY + floorElevationTolerance]
+            ARPlane bestFloor = null;
+            float bestFloorArea = -1f;
+            int autoObsId = -5000;
+
+            foreach (var plane in planeManager.trackables)
+            {
+                if (plane == null || plane.trackingState == TrackingState.None)
+                    continue;
+                if (plane.alignment != PlaneAlignment.HorizontalUp)
+                    continue;
+
+                float y = plane.transform.position.y;
+                float area = plane.size.x * plane.size.y;
+
+                if (y <= lowestY + floorElevationTolerance)
+                {
+                    m_FloorPlanes.Add(plane);
+                    ApplyPlaneVisualMaterial(plane, isObstacle: false);
+                    if (area > bestFloorArea)
+                    {
+                        bestFloorArea = area;
+                        bestFloor = plane;
+                    }
+                }
+                else if (y >= lowestY + elevatedObstacleMinHeight && area >= 0.04f)
+                {
+                    // Mat ban / mat giuong / mat ghe that cao hon san -> tu dong tao OBB vat can thuc!
+                    m_ElevatedObstaclePlanes.Add(plane);
+                    ApplyPlaneVisualMaterial(plane, isObstacle: true);
+
+                    WorldOBB obsObb = BuildElevatedObstacleOBB(plane, lowestY);
+                    m_AutoRealObstacles.Add(new PlacedItemOBB
+                    {
+                        InstanceId = autoObsId--,
+                        Obb = obsObb,
+                        ClearanceFrontMeters = 0f,
+                        ClearanceBackMeters = 0f,
+                        ClearanceLeftMeters = 0f,
+                        ClearanceRightMeters = 0f,
+                        IsRealObstacle = true,
+                        IsWalkway = false
+                    });
+                }
+            }
+
+            PrimaryFloorPlane = bestFloor ?? fallbackAnyFloor;
+            FloorY = PrimaryFloorPlane != null ? PrimaryFloorPlane.transform.position.y : lowestY;
             UpdateFloorBoundaryPolygon(PrimaryFloorPlane);
         }
 
         /// <summary>
-        /// Chuyen da giac bien cuc bo ARPlane.boundary sang toa do the gioi (X, Z) cho Thuat toan 3.3.
+        /// Kiem tra mot ARPlane co thuoc mat san thuc te khong (loai bo mat ban/giuong cao hon san).
         /// </summary>
+        public bool IsFloorPlane(ARPlane plane)
+        {
+            if (plane == null || plane.alignment != PlaneAlignment.HorizontalUp)
+                return false;
+            if (!HasFloorPlane)
+                return true;
+            return IsElevationOnFloor(plane.transform.position.y, FloorY, floorElevationTolerance);
+        }
+
+        /// <summary>
+        /// Kiem tra dam may diem dac trung 3D thuc te co nam day dac ben trong hop bao OBB ung vien khong.
+        /// Dung de chan dat do ao xuyen vao chan ghe/ban/thung hang thuc te ngay ca tren may khong co Depth API.
+        /// </summary>
+        public bool HasRealFeaturePointObstacle(in WorldOBB candidateObb, out int hitCount)
+        {
+            hitCount = CountPointsInsideOBB(
+                m_FeaturePoints, m_FeaturePointCount, candidateObb, FloorY + minFeatureHeightAboveFloor, 0.03f);
+            return hitCount >= featurePointObstacleThreshold;
+        }
+
+        /// <summary>
+        /// Ham tinh thuan tuy (phuc vu ca runtime lan Unit Test C# EditMode).
+        /// </summary>
+        public static bool IsElevationOnFloor(float planeY, float floorY, float tolerance = 0.14f)
+        {
+            return Mathf.Abs(planeY - floorY) <= tolerance;
+        }
+
+        public static bool IsElevatedRealObstacle(float planeY, float floorY, float minHeight = 0.16f)
+        {
+            return planeY >= floorY + minHeight;
+        }
+
+        public static int CountPointsInsideOBB(
+            Vector3[] points,
+            int count,
+            in WorldOBB obb,
+            float minWorldY,
+            float insetMargin = 0.03f)
+        {
+            if (points == null || count <= 0) return 0;
+            float hx = Mathf.Max(0.02f, obb.HalfExtents.x - insetMargin);
+            float hy = Mathf.Max(0.02f, obb.HalfExtents.y - insetMargin);
+            float hz = Mathf.Max(0.02f, obb.HalfExtents.z - insetMargin);
+
+            int hits = 0;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 p = points[i];
+                if (p.y < minWorldY) continue;
+                Vector3 d = p - obb.Center;
+                if (Mathf.Abs(Vector3.Dot(d, obb.AxisX)) <= hx &&
+                    Mathf.Abs(Vector3.Dot(d, obb.AxisY)) <= hy &&
+                    Mathf.Abs(Vector3.Dot(d, obb.AxisZ)) <= hz)
+                {
+                    hits++;
+                }
+            }
+            return hits;
+        }
+
+        private static WorldOBB BuildElevatedObstacleOBB(ARPlane plane, float floorY)
+        {
+            float topY = plane.transform.position.y + 0.05f;
+            float height = Mathf.Max(0.20f, topY - floorY);
+            Vector3 planeCenter = plane.center;
+            Vector3 obbCenter = new Vector3(planeCenter.x, floorY + 0.5f * height, planeCenter.z);
+
+            Vector3 fwd = plane.transform.forward;
+            fwd.y = 0f;
+            Quaternion flatRot = fwd.sqrMagnitude > 1e-5f
+                ? Quaternion.LookRotation(fwd.normalized, Vector3.up)
+                : Quaternion.identity;
+
+            return new WorldOBB
+            {
+                Center = obbCenter,
+                AxisX = flatRot * Vector3.right,
+                AxisY = Vector3.up,
+                AxisZ = flatRot * Vector3.forward,
+                HalfExtents = new Vector3(
+                    Mathf.Max(0.10f, plane.size.x * 0.5f),
+                    0.5f * height,
+                    Mathf.Max(0.10f, plane.size.y * 0.5f))
+            };
+        }
+
+        private void ApplyPlaneVisualMaterial(ARPlane plane, bool isObstacle)
+        {
+            MeshRenderer mr = plane.GetComponent<MeshRenderer>();
+            if (mr == null) return;
+            mr.enabled = true;
+            if (isObstacle && obstaclePlaneMaterial != null)
+                mr.sharedMaterial = obstaclePlaneMaterial;
+            else if (!isObstacle && floorPlaneMaterial != null)
+                mr.sharedMaterial = floorPlaneMaterial;
+        }
+
+        private void ApplyVerticalWallVisual(ARPlane plane)
+        {
+            MeshRenderer mr = plane.GetComponent<MeshRenderer>();
+            if (mr == null) return;
+            if (wallPlaneMaterial != null)
+            {
+                mr.enabled = true;
+                mr.sharedMaterial = wallPlaneMaterial;
+            }
+            else
+            {
+                // Khong ve tuong bang mau xanh cua san de tranh gay nham lan voi mat san trong
+                mr.enabled = false;
+            }
+        }
+
         public void UpdateFloorBoundaryPolygon(ARPlane plane)
         {
             m_PrimaryFloorBoundaryXZ.Clear();
@@ -100,16 +354,12 @@ namespace ARFurniture.Tracking
             Transform planeTr = plane.transform;
             for (int i = 0; i < boundary.Length; i++)
             {
-                // ARPlane.boundary luu toa do 2D cuc bo (x, z) tren mat phang y = 0 cua plane
                 Vector3 localPt = new Vector3(boundary[i].x, 0f, boundary[i].y);
                 Vector3 worldPt = planeTr.TransformPoint(localPt);
                 m_PrimaryFloorBoundaryXZ.Add(new Vector2(worldPt.x, worldPt.z));
             }
         }
 
-        /// <summary>
-        /// Lay da giac bien XZ cua mot mat phang cu the (dung khi tia Raycast trung mat phang khac san chinh).
-        /// </summary>
         public void GetPlaneBoundaryXZ(ARPlane plane, List<Vector2> outPoly)
         {
             outPoly.Clear();
@@ -128,7 +378,7 @@ namespace ARFurniture.Tracking
 
         public static string GetSurfaceTypeName(ARPlane plane)
         {
-            if (plane == null) return "Unknown";
+            if (plane == null) return "HorizontalUp";
             return plane.alignment switch
             {
                 PlaneAlignment.HorizontalUp => "HorizontalUp",
@@ -139,4 +389,3 @@ namespace ARFurniture.Tracking
         }
     }
 }
-

@@ -297,9 +297,12 @@ namespace ARFurniture.Tracking
             return FromJson(File.ReadAllText(JsonPath));
         }
 
+        public bool IsDepthApiLive { get; private set; }
+
         /// <summary>
-        /// Kiem tra va cham voi vat the that thong qua ARCore Depth API bang bo phieu 8 goc OBB:
-        /// Hop le neu co it nhat depthMinClearCorners (mac dinh 5/8) goc khong bi dam sau hon ban do do sau qua tau.
+        /// Kiem tra va cham voi vat the that thong qua ARCore Depth API bang luoi 18 diem 3D ben trong OBB
+        /// (luoi 3x3 mat bang x 2 tang do cao 0.25h va 0.65h, cao hon mat san >= 15cm de khong bao nham mat san).
+        /// Hop le neu ty le diem bi che khuat ben trong vat the that < 25%.
         /// Tra ve true neu thiet bi khong ho tro Depth API.
         /// </summary>
         public bool CheckDepthObstacleClearance(
@@ -308,42 +311,71 @@ namespace ARFurniture.Tracking
             AROcclusionManager occlusionManager,
             out int clearVotes)
         {
-            clearVotes = 8;
+            clearVotes = 18;
             if (arCamera == null || occlusionManager == null)
+            {
+                IsDepthApiLive = false;
                 return true;
+            }
 
             if (!occlusionManager.TryAcquireEnvironmentDepthCpuImage(out XRCpuImage depthImage))
+            {
+                IsDepthApiLive = false;
                 return true;
+            }
 
+            IsDepthApiLive = true;
             using (depthImage)
             {
-                obb.GetAllCorners3D(m_CornerBuffer);
-                int validProjected = 0;
+                float floorBaseY = obb.Center.y - obb.HalfExtents.y;
+                float minSampleY = floorBaseY + 0.15f;
+                float[] uSamples = { -0.85f, 0f, 0.85f };
+                float[] vSamples = { -0.85f, 0f, 0.85f };
+                float[] hFactors = { -0.45f, 0.35f }; // ~27% va ~68% chieu cao OBB
+
+                int visibleSamples = 0;
+                int blockedSamples = 0;
                 int clearCount = 0;
 
-                for (int i = 0; i < 8; i++)
+                for (int hi = 0; hi < hFactors.Length; hi++)
                 {
-                    Vector3 vp = arCamera.WorldToViewportPoint(m_CornerBuffer[i]);
-                    if (vp.z <= 0.1f || vp.x < 0f || vp.x > 1f || vp.y < 0f || vp.y > 1f)
+                    Vector3 yOff = obb.AxisY * (obb.HalfExtents.y * hFactors[hi]);
+                    for (int ui = 0; ui < uSamples.Length; ui++)
                     {
-                        // Goc nam ngoai khung nhin camera khong coi la va cham
-                        clearCount++;
-                        continue;
+                        Vector3 xOff = obb.AxisX * (obb.HalfExtents.x * uSamples[ui]);
+                        for (int vi = 0; vi < vSamples.Length; vi++)
+                        {
+                            Vector3 sampleWorld = obb.Center + xOff + yOff + obb.AxisZ * (obb.HalfExtents.z * vSamples[vi]);
+                            if (sampleWorld.y < minSampleY)
+                                sampleWorld.y = minSampleY;
+
+                            Vector3 vp = arCamera.WorldToViewportPoint(sampleWorld);
+                            if (vp.z <= 0.15f || vp.x < 0.02f || vp.x > 0.98f || vp.y < 0.02f || vp.y > 0.98f)
+                            {
+                                clearCount++;
+                                continue;
+                            }
+
+                            visibleSamples++;
+                            int dx = Mathf.Clamp(Mathf.RoundToInt(vp.x * (depthImage.width - 1)), 0, depthImage.width - 1);
+                            int dy = Mathf.Clamp(Mathf.RoundToInt((1f - vp.y) * (depthImage.height - 1)), 0, depthImage.height - 1);
+                            float realDepth = SampleDepthPixelMeters(depthImage, dx, dy);
+
+                            // Neu vat the that nam phia truoc diem noi tai cua OBB > 8cm -> nghi ngo va cham vat that
+                            if (realDepth > 0.15f && vp.z > realDepth + Mathf.Max(depthToleranceMeters, 0.08f))
+                                blockedSamples++;
+                            else
+                                clearCount++;
+                        }
                     }
-
-                    validProjected++;
-                    int dx = Mathf.Clamp(Mathf.RoundToInt(vp.x * (depthImage.width - 1)), 0, depthImage.width - 1);
-                    int dy = Mathf.Clamp(Mathf.RoundToInt((1f - vp.y) * (depthImage.height - 1)), 0, depthImage.height - 1);
-                    float realDepth = SampleDepthPixelMeters(depthImage, dx, dy);
-
-                    if (realDepth <= 0.05f || vp.z <= realDepth + depthToleranceMeters)
-                        clearCount++;
                 }
 
                 clearVotes = clearCount;
-                if (validProjected == 0)
+                if (visibleSamples == 0)
                     return true;
-                return clearCount >= depthMinClearCorners;
+
+                int maxAllowedBlocked = Mathf.Max(2, Mathf.FloorToInt(visibleSamples * 0.25f));
+                return blockedSamples <= maxAllowedBlocked;
             }
         }
 

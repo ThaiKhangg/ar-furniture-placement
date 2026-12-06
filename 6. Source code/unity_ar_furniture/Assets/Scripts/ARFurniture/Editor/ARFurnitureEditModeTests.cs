@@ -214,6 +214,113 @@ namespace ARFurniture.Editor
             }
         }
 
+        [Test]
+        public void RoomPlaneTracker_FloorVsElevatedRealObstacle_AndFeatureCloud_Accurate()
+        {
+            // Phan biet cao do san (y=0) voi mat ban (y=0.75m), mat giuong (y=0.45m) va nhieu tham (y=0.05m)
+            Assert.IsTrue(RoomPlaneTracker.IsElevationOnFloor(0.03f, 0.0f));
+            Assert.IsFalse(RoomPlaneTracker.IsElevationOnFloor(0.45f, 0.0f));
+            Assert.IsFalse(RoomPlaneTracker.IsElevationOnFloor(0.75f, 0.0f));
+
+            Assert.IsTrue(RoomPlaneTracker.IsElevatedRealObstacle(0.45f, 0.0f));
+            Assert.IsTrue(RoomPlaneTracker.IsElevatedRealObstacle(0.75f, 0.0f));
+            Assert.IsFalse(RoomPlaneTracker.IsElevatedRealObstacle(0.05f, 0.0f));
+
+            // Kiem tra loc dam may diem 3D ben trong hop OBB ung vien (bo qua diem sat san y < 0.14m va diem ngoai OBB)
+            WorldOBB sofaObb = OBBTransformHelper.FromPose(
+                Vector3.zero, Quaternion.identity,
+                new Vector3(0f, 0.44f, 0f), new Vector3(1.0f, 0.44f, 0.40f));
+
+            Vector3[] cloud =
+            {
+                new Vector3(0.0f, 0.05f, 0.0f),   // sat san -> phai bo qua
+                new Vector3(0.1f, 0.08f, 0.1f),   // sat san -> phai bo qua
+                new Vector3(2.5f, 0.50f, 0.0f),   // ngoai OBB -> phai bo qua
+                new Vector3(-0.3f, 0.25f, 0.0f),  // trong vat that 1
+                new Vector3(-0.1f, 0.35f, 0.1f),  // trong vat that 2
+                new Vector3(0.0f, 0.45f, -0.1f),  // trong vat that 3
+                new Vector3(0.2f, 0.50f, 0.05f),  // trong vat that 4
+                new Vector3(0.4f, 0.60f, 0.0f),   // trong vat that 5
+                new Vector3(0.5f, 0.70f, -0.15f), // trong vat that 6
+            };
+
+            int insideHits = RoomPlaneTracker.CountPointsInsideOBB(cloud, cloud.Length, sofaObb, 0.14f, 0.03f);
+            Assert.AreEqual(6, insideHits, "Phai dem dung 6 diem 3D cua vat that trong OBB va bo qua diem san/ngoai OBB");
+        }
+
+        [Test]
+        public void ScaledOBB_AndSolver_RespectsScaleFactor_AndRealEnvCallback()
+        {
+            GameObject go = new GameObject("TestScaledSolver");
+            try
+            {
+                ConstraintPlacementSolver solver = go.AddComponent<ConstraintPlacementSolver>();
+                FurnitureMetadata chairMeta = go.AddComponent<FurnitureMetadata>();
+                chairMeta.itemId = "armchair";
+                chairMeta.localCenter = new Vector3(0f, 0.40f, 0f);
+                chairMeta.halfExtents = new Vector3(0.40f, 0.40f, 0.40f);
+                chairMeta.againstWall = false;
+                chairMeta.allowedSupportTypes = new[] { "HorizontalUp" };
+
+                // Day cua OBB sau khi phong to 1.5x phai van nam sat san y=0
+                WorldOBB scaled = OBBTransformHelper.FromPoseScaled(
+                    Vector3.zero, Quaternion.identity, chairMeta.localCenter, chairMeta.halfExtents, 1.5f);
+                Assert.AreEqual(0f, scaled.Center.y - scaled.HalfExtents.y, 1e-4f);
+                Assert.AreEqual(0.60f, scaled.HalfExtents.x, 1e-4f);
+
+                // Vat can ao nam tai x = 1.00m (halfExtent.x = 0.40m -> mep trai tai x = 0.60m)
+                var items = new List<PlacedItemOBB>
+                {
+                    new PlacedItemOBB
+                    {
+                        InstanceId = 101,
+                        Obb = OBBTransformHelper.FromPose(new Vector3(1.00f, 0f, 0f), Quaternion.identity, chairMeta.localCenter, chairMeta.halfExtents),
+                        IsRealObstacle = false
+                    }
+                };
+
+                // Tai x = 0.08m, scale 1.0x -> mep phai 0.48m < 0.60m -> HOP LE
+                PlacementEvaluation ev1x = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedB, new Vector3(0.08f, 0f, 0f), Quaternion.identity,
+                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, uniformScale: 1.0f);
+                Assert.IsTrue(ev1x.IsValid, "O ty le 1:1 (100%) phai hop le");
+
+                // Tai x = 0.08m, phong to len 1.6x -> halfExtent.x = 0.64m -> mep phai 0.72m > 0.60m -> VA CHAM
+                PlacementEvaluation ev16xB = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedB, new Vector3(0.08f, 0f, 0f), Quaternion.identity,
+                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, uniformScale: 1.6f);
+                Assert.IsFalse(ev16xB.IsValid, "O ty le 160% phai phat hien va cham OBB-SAT");
+                Assert.IsTrue(ev16xB.HasVirtualCollision);
+
+                // Mode C voi scale 1.6x phai tu day PBD ra khoi vung va cham
+                PlacementEvaluation ev16xC = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedC, new Vector3(0.08f, 0f, 0f), Quaternion.identity,
+                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, uniformScale: 1.6f);
+                Assert.IsTrue(ev16xC.IsValid, "Mode C phai day duoc vat da phong to 160% ve vi tri hop le");
+                Assert.IsTrue(ev16xC.WasAutoSnapped);
+
+                // Callback dam may diem 3D: gia lap co vat that trong ban kinh 0.12m quanh (-1.0, 0)
+                Func<WorldOBB, bool> realCloudClear = obb =>
+                    Vector2.Distance(new Vector2(obb.Center.x, obb.Center.z), new Vector2(-1.0f, 0f)) > 0.12f;
+
+                PlacementEvaluation evCloudB = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedB, new Vector3(-1.0f, 0f, 0f), Quaternion.identity,
+                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, realEnvClearCheck: realCloudClear);
+                Assert.IsFalse(evCloudB.IsValid);
+                Assert.IsTrue(evCloudB.HasRealObstacleCollision, "Mode B phai chan khi dam may diem 3D bao co vat that");
+
+                PlacementEvaluation evCloudC = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedC, new Vector3(-1.0f, 0f, 0f), Quaternion.identity,
+                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, realEnvClearCheck: realCloudClear);
+                Assert.IsTrue(evCloudC.IsValid, "Mode C phai tu ne dam may diem 3D sang vi tri trong gan nhat");
+                Assert.IsTrue(evCloudC.WasAutoSnapped);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [MenuItem("AR Furniture/4. Run C# EditMode Self-Tests")]
         public static void RunEditModeSelfTestsBatch()
         {
@@ -226,6 +333,8 @@ namespace ARFurniture.Editor
                 (nameof(RoomModelBuilder_PolygonMedianY_Obstacles_AndJsonRoundTrip), suite.RoomModelBuilder_PolygonMedianY_Obstacles_AndJsonRoundTrip),
                 (nameof(Solver_ModeB_BlocksRealObstacle_AndModeC_AutoSnapsAndWallSnaps), suite.Solver_ModeB_BlocksRealObstacle_AndModeC_AutoSnapsAndWallSnaps),
                 (nameof(MetricsLogger_HarmonicMeanFPS_And1PercentLow_Accurate), suite.MetricsLogger_HarmonicMeanFPS_And1PercentLow_Accurate),
+                (nameof(RoomPlaneTracker_FloorVsElevatedRealObstacle_AndFeatureCloud_Accurate), suite.RoomPlaneTracker_FloorVsElevatedRealObstacle_AndFeatureCloud_Accurate),
+                (nameof(ScaledOBB_AndSolver_RespectsScaleFactor_AndRealEnvCallback), suite.ScaledOBB_AndSolver_RespectsScaleFactor_AndRealEnvCallback),
             };
 
             int passed = 0;
@@ -253,3 +362,4 @@ namespace ARFurniture.Editor
     }
 }
 #endif
+

@@ -136,7 +136,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   itemId: dining_table
-  displayName: Ban an
+  displayName: "B\xE0n \u0103n"
   category: table
   sourceUrl: https://polyhaven.com/a/round_wooden_table_01
   license: CC0 1.0 Universal (Public Domain)

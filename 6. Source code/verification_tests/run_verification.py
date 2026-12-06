@@ -498,8 +498,10 @@ def test_csharp_static_hygiene():
     tex_dir = os.path.join(unity_root, "Assets", "Textures", "ARFurniture")
     tex_files = [f for f in os.listdir(tex_dir) if f.endswith(".jpg")]
     assert len(tex_files) >= 12, f"Can 12 file texture .jpg (6 diffuse + 6 normal), hien co {len(tex_files)}"
+    font_path = os.path.join(unity_root, "Assets", "Resources", "Fonts", "DejaVuSans.ttf")
+    assert os.path.exists(font_path), "Thieu font tieng Viet Assets/Resources/Fonts/DejaVuSans.ttf"
 
-    print(f"  -> PASS: {len(cs_files)}/16 tep C# can bang ngoac, dung ten lop, chuan AR Foundation 6, du tai nguyen Android ({len(obj_files)} .obj, {len(tex_files)} .jpg), sach 100% dau vet.")
+    print(f"  -> PASS: {len(cs_files)}/16 tep C# can bang ngoac, dung ten lop, chuan AR Foundation 6, du tai nguyen Android ({len(obj_files)} .obj, {len(tex_files)} .jpg, font TV), sach 100% dau vet.")
 
 
 if __name__ == "__main__":

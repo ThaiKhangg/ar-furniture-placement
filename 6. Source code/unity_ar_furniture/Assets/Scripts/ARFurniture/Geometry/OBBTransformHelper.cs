@@ -85,19 +85,47 @@ namespace ARFurniture.Geometry
     {
         public static WorldOBB FromPose(Vector3 position, Quaternion rotation, Vector3 localCenter, Vector3 halfExtents)
         {
+            return FromPoseScaled(position, rotation, localCenter, halfExtents, 1.0f);
+        }
+
+        public static WorldOBB FromPoseScaled(
+            Vector3 position,
+            Quaternion rotation,
+            Vector3 localCenter,
+            Vector3 halfExtents,
+            float uniformScale)
+        {
+            float s = Mathf.Clamp(uniformScale, 0.25f, 3.0f);
+            Vector3 scaledCenter = localCenter * s;
+            Vector3 scaledHalf = halfExtents * s;
             return new WorldOBB
             {
-                Center = position + rotation * localCenter,
+                Center = position + rotation * scaledCenter,
                 AxisX = (rotation * Vector3.right).normalized,
                 AxisY = (rotation * Vector3.up).normalized,
                 AxisZ = (rotation * Vector3.forward).normalized,
-                HalfExtents = halfExtents
+                HalfExtents = scaledHalf
             };
         }
 
         public static WorldOBB FromTransform(Transform tr, FurnitureMetadata meta)
         {
-            return FromPose(tr.position, tr.rotation, meta.localCenter, meta.halfExtents);
+            Vector3 ls = tr.lossyScale;
+            Vector3 absScale = new Vector3(
+                Mathf.Max(0.05f, Mathf.Abs(ls.x)),
+                Mathf.Max(0.05f, Mathf.Abs(ls.y)),
+                Mathf.Max(0.05f, Mathf.Abs(ls.z)));
+
+            Vector3 scaledCenter = Vector3.Scale(meta.localCenter, absScale);
+            Vector3 scaledHalf = Vector3.Scale(meta.halfExtents, absScale);
+            return new WorldOBB
+            {
+                Center = tr.position + tr.rotation * scaledCenter,
+                AxisX = (tr.rotation * Vector3.right).normalized,
+                AxisY = (tr.rotation * Vector3.up).normalized,
+                AxisZ = (tr.rotation * Vector3.forward).normalized,
+                HalfExtents = scaledHalf
+            };
         }
     }
 }

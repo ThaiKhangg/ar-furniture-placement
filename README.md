@@ -11,9 +11,10 @@ Mã nguồn và bộ dữ liệu cho đề tài **Xây dựng ứng dụng AR h�
   - `reports/`: `qem_decimation_report.csv` (số liệu QEM thật trên 6 model CC0), ảnh preview 3D và `algorithm_benchmark_summary.csv` (**kết quả kiểm thử thuật toán bằng mô phỏng Python**, không phải số đo máy thật).
   - `real_logs/`: thư mục lưu nhật ký CSV đo trực tiếp trên điện thoại Android thật.
 - `6. Source code/`:
-  - `builds/ARFurniturePlacement.apk`: bản cài đặt Android v2 (~35 MB, ARM64, API 24+, ARCore 6.0.8).
+  - `builds/ARFurniturePlacement.apk`: bản cài đặt Android v3 (~36 MB, ARM64, API 24+, ARCore 6.0.8).
+  - `Huong_dan_Cai_dat_va_Chay_thu_Android.pdf`: tài liệu hướng dẫn cài đặt và chạy thử chi tiết (2 trang A4).
   - `offline_preprocess/`: `download_cc0_furniture.py` và `qem_preprocess.py`.
-  - `unity_ar_furniture/`: dự án Unity 6 (`6000.0.85f2`, 16 script C# gồm `RoomModelBuilder`, `ConstraintPlacementSolver` tách cứng Omega / mềm E + PBD hút tường, `FurniturePlacementController` hỗ trợ chọn lại/kéo bù lệch/xoay tinh/xóa món, `ExperimentMetricsLogger` FPS điều hòa + 1% low 500 khung, `ARRulerController` có chọn mốc groundtruth, và 6 Unit Test C# EditMode đạt 6/6).
+  - `unity_ar_furniture/`: dự án Unity 6 (`6000.0.85f2`, 16 script C# bản v3: tự tách sàn thấp nhất màu xanh khỏi đồ thật cao hơn màu cam + đám mây điểm 3D `ARPointCloudManager` + Depth API 18 điểm, HUD tiếng Việt có dấu `DejaVuSans` hỗ trợ `safeArea`, bảng chọn trực tiếp `Danh mục (6)`, chỉnh kích thước `50%-180%` mặc định `1:1` cập nhật chuẩn OBB-SAT/PBD, và 8 Unit Test C# EditMode đạt 8/8).
   - `verification_tests/`: `run_verification.py` (kiểm thử thuật toán mô phỏng & kiểm tra tĩnh) và `analyze_real_logs.py` (tổng hợp bảng + vẽ biểu đồ từ CSV máy thật).
 
 ## Chạy thử nhanh
@@ -33,4 +34,4 @@ python3 "6. Source code/verification_tests/analyze_real_logs.py"
 ### 3. Mở trong Unity 6 (`6000.0.85f2`)
 1. Clone repo vào đường dẫn **không có dấu tiếng Việt** (ví dụ `D:\ar-furniture-placement`).
 2. Mở `6. Source code/unity_ar_furniture/` bằng Unity 6.0 LTS (`6000.0.85f2`) kèm *Android Build Support*.
-3. Menu `AR Furniture -> 4. Run C# EditMode Self-Tests` để chạy 6 Unit Test C#, hoặc `AR Furniture -> 3. Build Android APK` để biên dịch lại `.apk`.
+3. Menu `AR Furniture -> 4. Run C# EditMode Self-Tests` để chạy 8 Unit Test C#, hoặc `AR Furniture -> 3. Build Android APK` để biên dịch lại `.apk`.

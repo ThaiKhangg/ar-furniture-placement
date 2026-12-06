@@ -6,7 +6,7 @@
   "items": [
     {
       "id": "sofa_3seat",
-      "name": "Sofa 3 cho",
+      "name": "Sofa 3 chỗ",
       "category": "sofa",
       "polyhaven_id": "sofa_03",
       "source_url": "https://polyhaven.com/a/sofa_03",
@@ -69,7 +69,7 @@
     },
     {
       "id": "coffee_table",
-      "name": "Ban tra",
+      "name": "Bàn trà",
       "category": "table",
       "polyhaven_id": "CoffeeTable_01",
       "source_url": "https://polyhaven.com/a/CoffeeTable_01",
@@ -132,7 +132,7 @@
     },
     {
       "id": "armchair",
-      "name": "Ghe don",
+      "name": "Ghế đơn",
       "category": "chair",
       "polyhaven_id": "ArmChair_01",
       "source_url": "https://polyhaven.com/a/ArmChair_01",
@@ -195,7 +195,7 @@
     },
     {
       "id": "tv_cabinet",
-      "name": "Ke TV",
+      "name": "Kệ TV",
       "category": "cabinet",
       "polyhaven_id": "ClassicConsole_01",
       "source_url": "https://polyhaven.com/a/ClassicConsole_01",
@@ -258,7 +258,7 @@
     },
     {
       "id": "dining_table",
-      "name": "Ban an",
+      "name": "Bàn ăn",
       "category": "table",
       "polyhaven_id": "round_wooden_table_01",
       "source_url": "https://polyhaven.com/a/round_wooden_table_01",
@@ -321,7 +321,7 @@
     },
     {
       "id": "bookshelf",
-      "name": "Ke sach",
+      "name": "Kệ sách",
       "category": "shelf",
       "polyhaven_id": "wooden_bookshelf_worn",
       "source_url": "https://polyhaven.com/a/wooden_bookshelf_worn",

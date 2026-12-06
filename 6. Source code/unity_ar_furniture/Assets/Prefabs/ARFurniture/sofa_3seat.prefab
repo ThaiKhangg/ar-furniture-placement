@@ -50,7 +50,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   itemId: sofa_3seat
-  displayName: Sofa 3 cho
+  displayName: "Sofa 3 ch\u1ED7"
   category: sofa
   sourceUrl: https://polyhaven.com/a/sofa_03
   license: CC0 1.0 Universal (Public Domain)

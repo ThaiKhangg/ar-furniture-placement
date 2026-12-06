@@ -112,7 +112,7 @@ namespace ARFurniture.Data
     {
         [Header("Thong tin mo hinh (nap tu Metadata JSON)")]
         public string itemId = "sofa_3seat";
-        public string displayName = "Sofa 3 cho";
+        public string displayName = "Sofa 3 chỗ";
         public string category = "sofa";
         public string sourceUrl = "";
         public string license = "CC0 1.0";

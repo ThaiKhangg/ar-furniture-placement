@@ -17,7 +17,9 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.XR.ARCore;
 using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
 using UnityEngine.XR.Management;
+using UnityEngine.XR.Simulation;
 using ARFurniture.Data;
 using ARFurniture.Experiment;
 using ARFurniture.Measurement;
@@ -70,8 +72,17 @@ namespace ARFurniture.Editor
             // 2. Tao 6 Prefab noi that tu mo hinh .obj va Metadata JSON
             List<GameObject> furniturePrefabs = BuildFurniturePrefabs();
 
-            // 3. Tao Prefab hien thi mat phang san AR
-            GameObject planePrefab = BuildPlaneVisualPrefab();
+            // 3. Tao Prefab va 3 vat lieu hien thi mat phang AR (Xanh = san, Cam/Do = do that, Xanh nhat = tuong)
+            Material floorPlaneMat = EnsureTranslucentPlaneMaterial(
+                $"{MaterialsDir}/ARPlaneTranslucent.mat",
+                new Color(0.11f, 0.62f, 0.43f, 0.24f));
+            Material obstaclePlaneMat = EnsureTranslucentPlaneMaterial(
+                $"{MaterialsDir}/ARObstaclePlane.mat",
+                new Color(0.92f, 0.28f, 0.14f, 0.38f));
+            Material wallPlaneMat = EnsureTranslucentPlaneMaterial(
+                $"{MaterialsDir}/ARWallPlane.mat",
+                new Color(0.55f, 0.78f, 0.96f, 0.09f));
+            GameObject planePrefab = BuildPlaneVisualPrefab(floorPlaneMat);
 
             // 4. Tao Scene AR moi voi day du AR Session, XR Origin va TrackedPoseDriver chuan Mobile AR
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -114,7 +125,9 @@ namespace ARFurniture.Editor
 
             ARPlaneManager planeManager = originObj.AddComponent<ARPlaneManager>();
             planeManager.planePrefab = planePrefab;
+            planeManager.requestedDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical;
 
+            ARPointCloudManager pointCloudManager = originObj.AddComponent<ARPointCloudManager>();
             ARRaycastManager raycastManager = originObj.AddComponent<ARRaycastManager>();
             ARAnchorManager anchorManager = originObj.AddComponent<ARAnchorManager>();
 
@@ -145,6 +158,10 @@ namespace ARFurniture.Editor
             ARFurnitureHUD hud = mgrObj.AddComponent<ARFurnitureHUD>();
 
             SetSerializedRef(tracker, "planeManager", planeManager);
+            SetSerializedRef(tracker, "pointCloudManager", pointCloudManager);
+            SetSerializedRef(tracker, "floorPlaneMaterial", floorPlaneMat);
+            SetSerializedRef(tracker, "obstaclePlaneMaterial", obstaclePlaneMat);
+            SetSerializedRef(tracker, "wallPlaneMaterial", wallPlaneMat);
 
             SetSerializedRef(ruler, "arCamera", arCam);
             SetSerializedRef(ruler, "cameraManager", camManager);
@@ -370,7 +387,24 @@ namespace ARFurniture.Editor
                 Debug.Log($"[ARFurnitureSceneBuilder] Gan ARCoreLoader cho Android: {assigned}");
             }
 
-            // 2. Cau hinh ARCoreSettings (ARCore Required, Depth Optional de tuong thich nhieu may Android)
+            // 2. Cau hinh XR Simulation cho Standalone (chay thu ngay trong Unity Editor Play Mode tren laptop)
+            if (!perBuildTarget.HasSettingsForBuildTarget(BuildTargetGroup.Standalone))
+                perBuildTarget.CreateDefaultSettingsForBuildTarget(BuildTargetGroup.Standalone);
+            if (!perBuildTarget.HasManagerSettingsForBuildTarget(BuildTargetGroup.Standalone))
+                perBuildTarget.CreateDefaultManagerSettingsForBuildTarget(BuildTargetGroup.Standalone);
+
+            XRGeneralSettings standaloneGeneral = perBuildTarget.SettingsForBuildTarget(BuildTargetGroup.Standalone);
+            standaloneGeneral.InitManagerOnStart = true;
+
+            XRManagerSettings standaloneManager = perBuildTarget.ManagerSettingsForBuildTarget(BuildTargetGroup.Standalone);
+            string simLoaderType = typeof(SimulationLoader).FullName;
+            if (!XRPackageMetadataStore.IsLoaderAssigned(simLoaderType, BuildTargetGroup.Standalone))
+            {
+                bool simAssigned = XRPackageMetadataStore.AssignLoader(standaloneManager, simLoaderType, BuildTargetGroup.Standalone);
+                Debug.Log($"[ARFurnitureSceneBuilder] Gan SimulationLoader cho Laptop Play Mode: {simAssigned}");
+            }
+
+            // 3. Cau hinh ARCoreSettings (ARCore Required, Depth Optional de tuong thich nhieu may Android)
             string arcoreSettingsPath = $"{XRSettingsDir}/ARCoreSettings.asset";
             ARCoreSettings arcoreSettings = AssetDatabase.LoadAssetAtPath<ARCoreSettings>(arcoreSettingsPath);
             if (arcoreSettings == null)
@@ -385,6 +419,8 @@ namespace ARFurniture.Editor
             EditorUtility.SetDirty(perBuildTarget);
             EditorUtility.SetDirty(androidGeneral);
             EditorUtility.SetDirty(androidManager);
+            EditorUtility.SetDirty(standaloneGeneral);
+            EditorUtility.SetDirty(standaloneManager);
             EditorUtility.SetDirty(arcoreSettings);
             AssetDatabase.SaveAssets();
         }
@@ -582,35 +618,39 @@ namespace ARFurniture.Editor
             return result;
         }
 
-        private static GameObject BuildPlaneVisualPrefab()
+        private static Material EnsureTranslucentPlaneMaterial(string matPath, Color color)
         {
-            string matPath = $"{MaterialsDir}/ARPlaneTranslucent.mat";
             Material planeMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if (planeMat == null)
             {
                 Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
                 planeMat = new Material(sh);
-                Color c = new Color(0.11f, 0.58f, 0.44f, 0.25f);
-                if (planeMat.HasProperty("_BaseColor")) planeMat.SetColor("_BaseColor", c);
-                else planeMat.color = c;
-
-                if (planeMat.HasProperty("_Surface"))
-                {
-                    planeMat.SetFloat("_Surface", 1f);
-                    planeMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                    planeMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-                    planeMat.SetInt("_ZWrite", 0);
-                    planeMat.renderQueue = (int)RenderQueue.Transparent;
-                }
                 AssetDatabase.CreateAsset(planeMat, matPath);
             }
 
+            if (planeMat.HasProperty("_BaseColor")) planeMat.SetColor("_BaseColor", color);
+            else planeMat.color = color;
+
+            if (planeMat.HasProperty("_Surface"))
+            {
+                planeMat.SetFloat("_Surface", 1f);
+                planeMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                planeMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                planeMat.SetInt("_ZWrite", 0);
+                planeMat.renderQueue = (int)RenderQueue.Transparent;
+            }
+            EditorUtility.SetDirty(planeMat);
+            return planeMat;
+        }
+
+        private static GameObject BuildPlaneVisualPrefab(Material floorPlaneMat)
+        {
             GameObject go = new GameObject("ARPlaneVisual");
             go.AddComponent<ARPlane>();
             go.AddComponent<ARPlaneMeshVisualizer>();
             go.AddComponent<MeshFilter>();
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = planeMat;
+            mr.sharedMaterial = floorPlaneMat;
             mr.shadowCastingMode = ShadowCastingMode.Off;
 
             string prefabPath = $"{PrefabsDir}/ARPlaneVisual.prefab";

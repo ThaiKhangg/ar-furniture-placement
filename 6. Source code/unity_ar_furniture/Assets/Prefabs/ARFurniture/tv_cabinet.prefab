@@ -136,7 +136,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   itemId: tv_cabinet
-  displayName: Ke TV
+  displayName: "K\u1EC7 TV"
   category: cabinet
   sourceUrl: https://polyhaven.com/a/ClassicConsole_01
   license: CC0 1.0 Universal (Public Domain)

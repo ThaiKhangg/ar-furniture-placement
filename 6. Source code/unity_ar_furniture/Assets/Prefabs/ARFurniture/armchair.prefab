@@ -136,7 +136,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   itemId: armchair
-  displayName: Ghe don
+  displayName: "Gh\u1EBF \u0111\u01A1n"
   category: chair
   sourceUrl: https://polyhaven.com/a/ArmChair_01
   license: CC0 1.0 Universal (Public Domain)
