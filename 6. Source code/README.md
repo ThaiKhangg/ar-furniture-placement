@@ -56,7 +56,7 @@ Thư mục này chứa toàn bộ mã nguồn của đồ án 5.1, xây dựng t
 - Tính năng chính khi test trên máy (bản v3):
   - **Tự phân biệt sàn thực tế và đồ vật thực tế (3 lớp):** Mặt phẳng thấp nhất được nhận là **sàn trống (màu xanh lá)**; mọi mặt phẳng cao hơn sàn từ 16 cm trở lên (mặt bàn, giường, ghế thật) tự đổi sang **màu cam/đỏ** và tạo OBB vật cản thực, kết hợp **đám mây điểm 3D (`ARPointCloudManager`)** và **Depth API 18 điểm** để chặn đặt đồ ảo đè lên đồ thật. Tia raycast luôn khóa ở cao độ sàn thực.
   - **Giao diện tiếng Việt có dấu & chọn danh mục trực tiếp:** Nhúng font `DejaVuSans`, hỗ trợ `Screen.safeArea`; bấm **Danh mục (6)** để mở bảng chọn trực tiếp cả 6 mẫu nội thất kèm kích thước thật (`Sofa 3 chỗ`, `Bàn trà`, `Ghế đơn`, `Kệ TV`, `Bàn ăn`, `Kệ sách`).
-  - **Chỉnh kích thước đồ nội thất (`50% - 180%`, mặc định `1:1`):** Nút **Nhỏ -**, **1:1** (bấm để trả về tỷ lệ thực 100%), **Lớn +** áp dụng cho cả đồ đang xem trước lẫn đồ đã đặt, đồng thời cập nhật chính xác hộp bao OBB-SAT và tự đẩy né va chạm ở Mode C.
+  - **Chỉnh kích thước đồ nội thất (`50% - 100%`, mặc định và tối đa `1:1`):** Nút **Nhỏ -**, **1:1** (bấm để trả về tỷ lệ thực 100%), **Lớn +** cho phép thu nhỏ để mường tượng và phóng to trở lại tối đa đúng tỷ lệ thực `1:1` (không vượt quá `100%`, tự trả về `1:1` khi bấm **Bắt đầu đo**), áp dụng cho cả đồ đang xem trước lẫn đồ đã đặt và cập nhật chính xác hộp bao OBB-SAT/PBD.
   - **Phòng S & AR Ruler:** Dựng đa giác tường $B_{room}$, vùng cấm thủ công và làn đi 0.9m ở **Phòng S**; đo kích thước đối chiếu Groundtruth (0.50m - 3.00m) ở **Thước đo**; ghi log CSV qua **Bắt đầu đo** -> **Lưu Log**.
 
 ## 2. Chạy lại tiền xử lý Offline & Kiểm thử

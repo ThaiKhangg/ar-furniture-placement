@@ -24,8 +24,13 @@ namespace ARFurniture.Placement
     public class FurniturePlacementController : MonoBehaviour
     {
         public const float MinScale = 0.50f;
-        public const float MaxScale = 1.80f;
+        public const float MaxScale = 1.00f;
         public const float DefaultScale = 1.00f;
+
+        public static float ClampScale(float scale)
+        {
+            return Mathf.Clamp(scale, MinScale, MaxScale);
+        }
 
         [Header("Thanh phan AR Foundation")]
         [SerializeField] private Camera arCamera;
@@ -252,7 +257,7 @@ namespace ARFurniture.Placement
 
         public void SetActiveScale(float targetScale)
         {
-            float clamped = Mathf.Clamp(targetScale, MinScale, MaxScale);
+            float clamped = ClampScale(targetScale);
 
             if (m_SelectedPlacedObject != null && m_SelectedPlacedMeta != null)
             {

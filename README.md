@@ -14,7 +14,7 @@ Mã nguồn và bộ dữ liệu cho đề tài **Xây dựng ứng dụng AR h�
   - `builds/ARFurniturePlacement.apk`: bản cài đặt Android v3 (~36 MB, ARM64, API 24+, ARCore 6.0.8).
   - `Huong_dan_Cai_dat_va_Chay_thu_Android.pdf`: tài liệu hướng dẫn cài đặt và chạy thử chi tiết (2 trang A4).
   - `offline_preprocess/`: `download_cc0_furniture.py` và `qem_preprocess.py`.
-  - `unity_ar_furniture/`: dự án Unity 6 (`6000.0.85f2`, 16 script C# bản v3: tự tách sàn thấp nhất màu xanh khỏi đồ thật cao hơn màu cam + đám mây điểm 3D `ARPointCloudManager` + Depth API 18 điểm, HUD tiếng Việt có dấu `DejaVuSans` hỗ trợ `safeArea`, bảng chọn trực tiếp `Danh mục (6)`, chỉnh kích thước `50%-180%` mặc định `1:1` cập nhật chuẩn OBB-SAT/PBD, và 8 Unit Test C# EditMode đạt 8/8).
+  - `unity_ar_furniture/`: dự án Unity 6 (`6000.0.85f2`, 16 script C# bản v3: tự tách sàn thấp nhất màu xanh khỏi đồ thật cao hơn màu cam + đám mây điểm 3D `ARPointCloudManager` + Depth API 18 điểm, HUD tiếng Việt có dấu `DejaVuSans` hỗ trợ `safeArea`, bảng chọn trực tiếp `Danh mục (6)`, chỉnh kích thước `50%-100% (tối đa 1:1)` mặc định `1:1` cập nhật chuẩn OBB-SAT/PBD, và 8 Unit Test C# EditMode đạt 8/8).
   - `verification_tests/`: `run_verification.py` (kiểm thử thuật toán mô phỏng & kiểm tra tĩnh) và `analyze_real_logs.py` (tổng hợp bảng + vẽ biểu đồ từ CSV máy thật).
 
 ## Chạy thử nhanh

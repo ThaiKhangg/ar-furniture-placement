@@ -262,42 +262,47 @@ namespace ARFurniture.Editor
                 chairMeta.againstWall = false;
                 chairMeta.allowedSupportTypes = new[] { "HorizontalUp" };
 
-                // Day cua OBB sau khi phong to 1.5x phai van nam sat san y=0
-                WorldOBB scaled = OBBTransformHelper.FromPoseScaled(
-                    Vector3.zero, Quaternion.identity, chairMeta.localCenter, chairMeta.halfExtents, 1.5f);
-                Assert.AreEqual(0f, scaled.Center.y - scaled.HalfExtents.y, 1e-4f);
-                Assert.AreEqual(0.60f, scaled.HalfExtents.x, 1e-4f);
+                // Khoa tran ty le toi da dung 1:1 (100%), chi cho thu nho trong [50%, 100%]
+                Assert.AreEqual(1.0f, FurniturePlacementController.MaxScale, 1e-4f);
+                Assert.AreEqual(1.0f, FurniturePlacementController.ClampScale(1.40f), 1e-4f, "Khong duoc phong to vuot qua ty le thuc 1:1");
+                Assert.AreEqual(0.5f, FurniturePlacementController.ClampScale(0.20f), 1e-4f);
 
-                // Vat can ao nam tai x = 1.00m (halfExtent.x = 0.40m -> mep trai tai x = 0.60m)
+                // Day cua OBB sau khi thu nho 0.6x phai van nam sat san y=0
+                WorldOBB scaled = OBBTransformHelper.FromPoseScaled(
+                    Vector3.zero, Quaternion.identity, chairMeta.localCenter, chairMeta.halfExtents, 0.6f);
+                Assert.AreEqual(0f, scaled.Center.y - scaled.HalfExtents.y, 1e-4f);
+                Assert.AreEqual(0.24f, scaled.HalfExtents.x, 1e-4f);
+
+                // Vat can ao nam tai x = 0.72m (halfExtent.x = 0.40m -> mep trai tai x = 0.32m)
                 var items = new List<PlacedItemOBB>
                 {
                     new PlacedItemOBB
                     {
                         InstanceId = 101,
-                        Obb = OBBTransformHelper.FromPose(new Vector3(1.00f, 0f, 0f), Quaternion.identity, chairMeta.localCenter, chairMeta.halfExtents),
+                        Obb = OBBTransformHelper.FromPose(new Vector3(0.72f, 0f, 0f), Quaternion.identity, chairMeta.localCenter, chairMeta.halfExtents),
                         IsRealObstacle = false
                     }
                 };
 
-                // Tai x = 0.08m, scale 1.0x -> mep phai 0.48m < 0.60m -> HOP LE
-                PlacementEvaluation ev1x = solver.EvaluatePlacement(
-                    ExperimentMode.ProposedB, new Vector3(0.08f, 0f, 0f), Quaternion.identity,
+                // Tai x = 0.00m, thu nho 60% -> mep phai 0.24m < 0.32m -> HOP LE
+                PlacementEvaluation ev06x = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedB, Vector3.zero, Quaternion.identity,
+                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, uniformScale: 0.6f);
+                Assert.IsTrue(ev06x.IsValid, "Khi thu nho 60% phai vua khe va hop le");
+
+                // Khi phong to tro lai toi da 1:1 (100%) tai x = 0.00m -> mep phai 0.40m > 0.32m -> VA CHAM
+                PlacementEvaluation ev1xB = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedB, Vector3.zero, Quaternion.identity,
                     chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, uniformScale: 1.0f);
-                Assert.IsTrue(ev1x.IsValid, "O ty le 1:1 (100%) phai hop le");
+                Assert.IsFalse(ev1xB.IsValid, "Khi phong lai 1:1 (100%) phai phat hien va cham OBB-SAT");
+                Assert.IsTrue(ev1xB.HasVirtualCollision);
 
-                // Tai x = 0.08m, phong to len 1.6x -> halfExtent.x = 0.64m -> mep phai 0.72m > 0.60m -> VA CHAM
-                PlacementEvaluation ev16xB = solver.EvaluatePlacement(
-                    ExperimentMode.ProposedB, new Vector3(0.08f, 0f, 0f), Quaternion.identity,
-                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, uniformScale: 1.6f);
-                Assert.IsFalse(ev16xB.IsValid, "O ty le 160% phai phat hien va cham OBB-SAT");
-                Assert.IsTrue(ev16xB.HasVirtualCollision);
-
-                // Mode C voi scale 1.6x phai tu day PBD ra khoi vung va cham
-                PlacementEvaluation ev16xC = solver.EvaluatePlacement(
-                    ExperimentMode.ProposedC, new Vector3(0.08f, 0f, 0f), Quaternion.identity,
-                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, uniformScale: 1.6f);
-                Assert.IsTrue(ev16xC.IsValid, "Mode C phai day duoc vat da phong to 160% ve vi tri hop le");
-                Assert.IsTrue(ev16xC.WasAutoSnapped);
+                // Mode C khi phong to lai 1:1 phai tu day PBD ra khoi vung va cham
+                PlacementEvaluation ev1xC = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedC, Vector3.zero, Quaternion.identity,
+                    chairMeta, 0f, "HorizontalUp", RectRoom4x5, items, uniformScale: 1.0f);
+                Assert.IsTrue(ev1xC.IsValid, "Mode C phai day duoc vat o ty le 1:1 ve vi tri hop le");
+                Assert.IsTrue(ev1xC.WasAutoSnapped);
 
                 // Callback dam may diem 3D: gia lap co vat that trong ban kinh 0.12m quanh (-1.0, 0)
                 Func<WorldOBB, bool> realCloudClear = obb =>

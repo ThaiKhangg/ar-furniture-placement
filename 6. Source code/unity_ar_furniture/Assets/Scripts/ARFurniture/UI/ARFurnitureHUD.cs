@@ -39,6 +39,7 @@ namespace ARFurniture.UI
         private GUIStyle m_DrawerTitleStyle;
 
         private GUIStyle m_BtnNormal;
+        private GUIStyle m_BtnDisabled;
         private GUIStyle m_BtnActive;
         private GUIStyle m_BtnPrimary;
         private GUIStyle m_BtnDanger;
@@ -221,14 +222,17 @@ namespace ARFurniture.UI
             bool isScale1To1 = placementController == null || placementController.IsActiveScaleDefault;
             int scalePct = placementController != null ? Mathf.RoundToInt(placementController.ActiveScale * 100f) : 100;
 
-            if (GUI.Button(new Rect(x, row2Y, c6, btnH), "Nhỏ -", m_BtnNormal))
+            bool isAtMaxScale = placementController == null || placementController.ActiveScale >= FurniturePlacementController.MaxScale - 0.005f;
+            bool isAtMinScale = placementController != null && placementController.ActiveScale <= FurniturePlacementController.MinScale + 0.005f;
+
+            if (GUI.Button(new Rect(x, row2Y, c6, btnH), "Nhỏ -", isAtMinScale ? m_BtnDisabled : m_BtnNormal))
                 placementController?.AdjustActiveScale(-0.10f);
 
             string scaleLabel = isScale1To1 ? "1:1" : $"{scalePct}%";
             if (GUI.Button(new Rect(x + (c6 + gap), row2Y, c6, btnH), scaleLabel, isScale1To1 ? m_BtnActive : m_BtnNormal))
                 placementController?.ResetActiveScaleTo1To1();
 
-            if (GUI.Button(new Rect(x + 2f * (c6 + gap), row2Y, c6, btnH), "Lớn +", m_BtnNormal))
+            if (GUI.Button(new Rect(x + 2f * (c6 + gap), row2Y, c6, btnH), "Lớn +", isAtMaxScale ? m_BtnDisabled : m_BtnNormal))
                 placementController?.AdjustActiveScale(0.10f);
 
             if (GUI.Button(new Rect(x + 3f * (c6 + gap), row2Y, c6, btnH), $"-{rotStep:F0}°", m_BtnNormal))
@@ -289,6 +293,7 @@ namespace ARFurniture.UI
                         else
                         {
                             placementController?.ClearAllPlaced();
+                            placementController?.ResetActiveScaleTo1To1();
                             metricsLogger.StartTrial();
                         }
                     }
@@ -489,6 +494,7 @@ namespace ARFurniture.UI
             Texture2D warnBg = MakeTex(new Color(0.62f, 0.37f, 0.04f, 0.92f));
 
             Texture2D btnNormalBg = MakeTex(new Color(0.16f, 0.21f, 0.28f, 0.95f));
+            Texture2D btnDisabledBg = MakeTex(new Color(0.11f, 0.14f, 0.19f, 0.72f));
             Texture2D btnHoverBg = MakeTex(new Color(0.22f, 0.29f, 0.38f, 0.98f));
             Texture2D btnActiveBg = MakeTex(new Color(0.09f, 0.50f, 0.35f, 0.98f));
             Texture2D btnPrimaryBg = MakeTex(new Color(0.11f, 0.58f, 0.33f, 0.98f));
@@ -552,6 +558,7 @@ namespace ARFurniture.UI
             m_DrawerTitleStyle.normal.textColor = Color.white;
 
             m_BtnNormal = CreateButtonStyle(btnNormalBg, btnHoverBg, Color.white, btnFontSize);
+            m_BtnDisabled = CreateButtonStyle(btnDisabledBg, btnDisabledBg, new Color(0.55f, 0.60f, 0.68f, 0.85f), btnFontSize);
             m_BtnActive = CreateButtonStyle(btnActiveBg, btnActiveBg, Color.white, btnFontSize);
             m_BtnPrimary = CreateButtonStyle(btnPrimaryBg, btnPrimaryBg, Color.white, btnFontSize);
             m_BtnDanger = CreateButtonStyle(btnDangerBg, btnDangerBg, Color.white, btnFontSize);

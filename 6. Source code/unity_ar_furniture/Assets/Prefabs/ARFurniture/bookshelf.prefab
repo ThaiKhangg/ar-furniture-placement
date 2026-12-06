@@ -119,7 +119,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2402110508844432381}
-  - {fileID: 5069469034756567551}
+  - {fileID: 4742543600879703573}
   - {fileID: 6345277130973194113}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -193,7 +193,7 @@ LODGroup:
   - screenRelativeHeight: 0.02
     fadeTransitionWidth: 0
     renderers:
-    - renderer: {fileID: 5069469034756567552}
+    - renderer: {fileID: 5787766574520777363}
   m_Enabled: 1
 --- !u!1001 &2800319478412008470
 PrefabInstance:
@@ -327,12 +327,12 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: e3f4760e4c16d3b35b29f4c503645082, type: 3}
---- !u!4 &5069469034756567551 stripped
+--- !u!4 &4742543600879703573 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: e3f4760e4c16d3b35b29f4c503645082, type: 3}
   m_PrefabInstance: {fileID: 5069469034756567550}
   m_PrefabAsset: {fileID: 0}
---- !u!23 &5069469034756567552 stripped
+--- !u!23 &5787766574520777363 stripped
 MeshRenderer:
   m_CorrespondingSourceObject: {fileID: -7635826562936255635, guid: e3f4760e4c16d3b35b29f4c503645082, type: 3}
   m_PrefabInstance: {fileID: 5069469034756567550}
