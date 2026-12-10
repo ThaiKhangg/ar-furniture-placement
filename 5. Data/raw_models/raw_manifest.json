@@ -280,5 +280,99 @@
       0.24,
       1.0
     ]
+  },
+  {
+    "id": "bed_double",
+    "name": "Giường ngủ",
+    "category": "bed",
+    "polyhaven_id": "GothicBed_01",
+    "source_url": "https://polyhaven.com/a/GothicBed_01",
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "raw_file": "bed_double.obj",
+    "source_axis": "Y_UP",
+    "unit_scale": 1.0,
+    "raw_dimensions_m": [
+      1.4938,
+      1.5338,
+      2.04
+    ],
+    "target_dimensions_m": [
+      1.53,
+      1.58,
+      2.1
+    ],
+    "raw_vertices": 17068,
+    "raw_triangles": 18745,
+    "max_qem_err_mm": 6.5,
+    "allowed_support_types": [
+      "HorizontalUp"
+    ],
+    "is_support_surface": false,
+    "against_wall": true,
+    "clearance_m": {
+      "front": 0.75,
+      "back": 0.02,
+      "left": 0.55,
+      "right": 0.55
+    },
+    "clearance_front_m": 0.75,
+    "mass_kg": 182.76,
+    "textures": {
+      "diffuse": "textures/bed_double_diff.jpg",
+      "normal": "textures/bed_double_nor.jpg"
+    },
+    "base_color_rgba": [
+      0.46,
+      0.35,
+      0.27,
+      1.0
+    ]
+  },
+  {
+    "id": "nightstand",
+    "name": "Tủ đầu giường",
+    "category": "cabinet",
+    "polyhaven_id": "ClassicNightstand_01",
+    "source_url": "https://polyhaven.com/a/ClassicNightstand_01",
+    "license": "CC0 1.0 Universal (Public Domain)",
+    "raw_file": "nightstand.obj",
+    "source_axis": "Y_UP",
+    "unit_scale": 1.0,
+    "raw_dimensions_m": [
+      0.5678,
+      0.7,
+      0.4242
+    ],
+    "target_dimensions_m": [
+      0.57,
+      0.7,
+      0.42
+    ],
+    "raw_vertices": 1771,
+    "raw_triangles": 2002,
+    "max_qem_err_mm": 2.5,
+    "allowed_support_types": [
+      "HorizontalUp"
+    ],
+    "is_support_surface": true,
+    "against_wall": true,
+    "clearance_m": {
+      "front": 0.55,
+      "back": 0.02,
+      "left": 0.15,
+      "right": 0.15
+    },
+    "clearance_front_m": 0.55,
+    "mass_kg": 10.05,
+    "textures": {
+      "diffuse": "textures/nightstand_diff.jpg",
+      "normal": "textures/nightstand_nor.jpg"
+    },
+    "base_color_rgba": [
+      0.48,
+      0.34,
+      0.24,
+      1.0
+    ]
   }
 ]

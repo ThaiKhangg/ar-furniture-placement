@@ -63,7 +63,7 @@
         "sqrt_delta_max_mm": 2.458,
         "e_dim_mm": 0.23,
         "glb_size_kb": 271.3,
-        "qem_time_ms": 360.58,
+        "qem_time_ms": 228.58,
         "max_quadric_error": 6.043e-06
       }
     },
@@ -126,7 +126,7 @@
         "sqrt_delta_max_mm": 2.493,
         "e_dim_mm": 0.614,
         "glb_size_kb": 243.9,
-        "qem_time_ms": 593.77,
+        "qem_time_ms": 406.96,
         "max_quadric_error": 6.215e-06
       }
     },
@@ -189,7 +189,7 @@
         "sqrt_delta_max_mm": 2.496,
         "e_dim_mm": 0.753,
         "glb_size_kb": 194.6,
-        "qem_time_ms": 252.03,
+        "qem_time_ms": 158.29,
         "max_quadric_error": 6.23e-06
       }
     },
@@ -252,7 +252,7 @@
         "sqrt_delta_max_mm": 2.494,
         "e_dim_mm": 0.007,
         "glb_size_kb": 276.7,
-        "qem_time_ms": 327.06,
+        "qem_time_ms": 200.45,
         "max_quadric_error": 6.222e-06
       }
     },
@@ -315,7 +315,7 @@
         "sqrt_delta_max_mm": 2.488,
         "e_dim_mm": 0.47,
         "glb_size_kb": 184.2,
-        "qem_time_ms": 468.02,
+        "qem_time_ms": 296.54,
         "max_quadric_error": 6.191e-06
       }
     },
@@ -378,8 +378,134 @@
         "sqrt_delta_max_mm": 1.812,
         "e_dim_mm": 0.048,
         "glb_size_kb": 137.2,
-        "qem_time_ms": 636.6,
+        "qem_time_ms": 401.07,
         "max_quadric_error": 3.285e-06
+      }
+    },
+    {
+      "id": "bed_double",
+      "name": "Giường ngủ",
+      "category": "bed",
+      "polyhaven_id": "GothicBed_01",
+      "source_url": "https://polyhaven.com/a/GothicBed_01",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "model_glb": "processed_models/bed_double.glb",
+      "model_obj": "processed_models/bed_double.obj",
+      "lods": {
+        "lod0_obj": "processed_models/bed_double_lod0.obj",
+        "lod1_obj": "processed_models/bed_double.obj",
+        "lod2_obj": "processed_models/bed_double_lod2.obj",
+        "lod0_triangles": 18745,
+        "lod1_triangles": 16195,
+        "lod2_triangles": 13668
+      },
+      "textures": {
+        "diffuse": "textures/bed_double_diff.jpg",
+        "normal": "textures/bed_double_nor.jpg"
+      },
+      "real_dimensions_m": {
+        "w": 1.5377,
+        "h": 1.5795,
+        "l": 2.1
+      },
+      "obb_local": {
+        "center": [
+          0.0,
+          0.7897,
+          0.0
+        ],
+        "half_extents": [
+          0.7688,
+          0.7897,
+          1.05
+        ]
+      },
+      "allowed_support_types": [
+        "HorizontalUp"
+      ],
+      "is_support_surface": false,
+      "against_wall": true,
+      "mass_kg": 182.76,
+      "clearance_m": {
+        "front": 0.75,
+        "back": 0.02,
+        "left": 0.55,
+        "right": 0.55
+      },
+      "clearance_front_m": 0.75,
+      "mesh_stats": {
+        "raw_triangles": 18745,
+        "decimated_triangles": 16195,
+        "lod2_triangles": 13668,
+        "reduction_percent": 13.6,
+        "sqrt_delta_max_mm": 1.782,
+        "e_dim_mm": 0.527,
+        "glb_size_kb": 700.9,
+        "qem_time_ms": 3221.08,
+        "max_quadric_error": 3.177e-06
+      }
+    },
+    {
+      "id": "nightstand",
+      "name": "Tủ đầu giường",
+      "category": "cabinet",
+      "polyhaven_id": "ClassicNightstand_01",
+      "source_url": "https://polyhaven.com/a/ClassicNightstand_01",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "model_glb": "processed_models/nightstand.glb",
+      "model_obj": "processed_models/nightstand.obj",
+      "lods": {
+        "lod0_obj": "processed_models/nightstand_lod0.obj",
+        "lod1_obj": "processed_models/nightstand.obj",
+        "lod2_obj": "processed_models/nightstand_lod2.obj",
+        "lod0_triangles": 2002,
+        "lod1_triangles": 1556,
+        "lod2_triangles": 1234
+      },
+      "textures": {
+        "diffuse": "textures/nightstand_diff.jpg",
+        "normal": "textures/nightstand_nor.jpg"
+      },
+      "real_dimensions_m": {
+        "w": 0.5673,
+        "h": 0.7002,
+        "l": 0.4238
+      },
+      "obb_local": {
+        "center": [
+          0.0,
+          0.3501,
+          0.0
+        ],
+        "half_extents": [
+          0.2837,
+          0.3501,
+          0.2119
+        ]
+      },
+      "allowed_support_types": [
+        "HorizontalUp"
+      ],
+      "is_support_surface": true,
+      "against_wall": true,
+      "mass_kg": 10.05,
+      "clearance_m": {
+        "front": 0.55,
+        "back": 0.02,
+        "left": 0.15,
+        "right": 0.15
+      },
+      "clearance_front_m": 0.55,
+      "mesh_stats": {
+        "raw_triangles": 2002,
+        "decimated_triangles": 1556,
+        "lod2_triangles": 1234,
+        "reduction_percent": 22.28,
+        "sqrt_delta_max_mm": 2.467,
+        "e_dim_mm": 0.457,
+        "glb_size_kb": 95.1,
+        "qem_time_ms": 69.16,
+        "max_quadric_error": 6.084e-06
       }
     }
   ]

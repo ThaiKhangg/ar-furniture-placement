@@ -147,6 +147,10 @@ namespace ARFurniture.Tracking
 
                 if (plane.alignment == PlaneAlignment.HorizontalUp)
                 {
+                    // Bo qua cac mat phang da duoc ARKit phan loai la do that (ban, ghe, sofa) khi tim san thap nhat
+                    if (IsClassifiedRealFurniture(plane.classifications))
+                        continue;
+
                     float area = plane.size.x * plane.size.y;
                     float y = plane.transform.position.y;
                     if (y < fallbackLowestY)
@@ -189,8 +193,10 @@ namespace ARFurniture.Tracking
 
                 float y = plane.transform.position.y;
                 float area = plane.size.x * plane.size.y;
+                bool semanticFurniture = IsClassifiedRealFurniture(plane.classifications);
+                bool semanticFloor = (plane.classifications & PlaneClassifications.Floor) != 0;
 
-                if (y <= lowestY + floorElevationTolerance)
+                if (!semanticFurniture && (semanticFloor || y <= lowestY + floorElevationTolerance))
                 {
                     m_FloorPlanes.Add(plane);
                     ApplyPlaneVisualMaterial(plane, isObstacle: false);
@@ -200,9 +206,9 @@ namespace ARFurniture.Tracking
                         bestFloor = plane;
                     }
                 }
-                else if (y >= lowestY + elevatedObstacleMinHeight && area >= 0.04f)
+                else if ((semanticFurniture || y >= lowestY + elevatedObstacleMinHeight) && area >= 0.04f)
                 {
-                    // Mat ban / mat giuong / mat ghe that cao hon san -> tu dong tao OBB vat can thuc!
+                    // Mat ban / mat giuong / mat ghe that cao hon san (hoac ARKit phan loai Table/Seat/Couch) -> OBB vat can thuc!
                     m_ElevatedObstaclePlanes.Add(plane);
                     ApplyPlaneVisualMaterial(plane, isObstacle: true);
 
@@ -233,9 +239,20 @@ namespace ARFurniture.Tracking
         {
             if (plane == null || plane.alignment != PlaneAlignment.HorizontalUp)
                 return false;
+            if (IsClassifiedRealFurniture(plane.classifications))
+                return false;
+            if ((plane.classifications & PlaneClassifications.Floor) != 0)
+                return true;
             if (!HasFloorPlane)
                 return true;
             return IsElevationOnFloor(plane.transform.position.y, FloorY, floorElevationTolerance);
+        }
+
+        public static bool IsClassifiedRealFurniture(PlaneClassifications c)
+        {
+            const PlaneClassifications furnitureMask =
+                PlaneClassifications.Table | PlaneClassifications.Seat | PlaneClassifications.Couch;
+            return (c & furnitureMask) != 0;
         }
 
         /// <summary>

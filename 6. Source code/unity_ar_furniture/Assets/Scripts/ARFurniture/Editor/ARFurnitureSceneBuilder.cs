@@ -17,6 +17,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.XR.ARCore;
 using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARKit;
 using UnityEngine.XR.ARSubsystems;
 using UnityEngine.XR.Management;
 using UnityEngine.XR.Simulation;
@@ -53,6 +54,8 @@ namespace ARFurniture.Editor
             { "tv_cabinet",   new Color(0.46f, 0.33f, 0.23f, 1f) },
             { "dining_table", new Color(0.62f, 0.46f, 0.30f, 1f) },
             { "bookshelf",    new Color(0.50f, 0.38f, 0.27f, 1f) },
+            { "bed_double",   new Color(0.46f, 0.35f, 0.27f, 1f) },
+            { "nightstand",   new Color(0.48f, 0.34f, 0.24f, 1f) },
         };
 
         [MenuItem("AR Furniture/1. Create Prefabs & AR Demo Scene")]
@@ -137,6 +140,7 @@ namespace ARFurniture.Editor
             Light dirLight = lightObj.AddComponent<Light>();
             dirLight.type = LightType.Directional;
             dirLight.shadows = LightShadows.Soft;
+            dirLight.shadowStrength = 0.78f;
             DepthOcclusionSetup depthSetup = lightObj.AddComponent<DepthOcclusionSetup>();
             SetSerializedRef(depthSetup, "cameraManager", camManager);
             SetSerializedRef(depthSetup, "occlusionManager", occlusionManager);
@@ -146,10 +150,14 @@ namespace ARFurniture.Editor
             esObj.AddComponent<EventSystem>();
             esObj.AddComponent<StandaloneInputModule>();
 
-            // 7. Tao ARFurnitureManager va noi du 8 component he thong (bao gom RoomModelBuilder S)
+            // 7. Tao ARFurnitureManager va noi du cac thanh phan he thong (bao gom Y1-Y4)
+            Material shadowCatcherMat = EnsureRealTimeShadowCatcherMaterial();
             GameObject mgrObj = new GameObject("ARFurnitureManager");
+            ARCameraGeometryInfo cameraGeo = mgrObj.AddComponent<ARCameraGeometryInfo>();
             RoomPlaneTracker tracker = mgrObj.AddComponent<RoomPlaneTracker>();
             RoomModelBuilder roomModel = mgrObj.AddComponent<RoomModelBuilder>();
+            FloorShadowReceiver shadowReceiver = mgrObj.AddComponent<FloorShadowReceiver>();
+            DimensionGizmoRenderer dimGizmo = mgrObj.AddComponent<DimensionGizmoRenderer>();
             ConstraintPlacementSolver solver = mgrObj.AddComponent<ConstraintPlacementSolver>();
             ExperimentModeSwitcher switcher = mgrObj.AddComponent<ExperimentModeSwitcher>();
             ExperimentMetricsLogger logger = mgrObj.AddComponent<ExperimentMetricsLogger>();
@@ -157,30 +165,42 @@ namespace ARFurniture.Editor
             FurniturePlacementController controller = mgrObj.AddComponent<FurniturePlacementController>();
             ARFurnitureHUD hud = mgrObj.AddComponent<ARFurnitureHUD>();
 
+            SetSerializedRef(cameraGeo, "arCamera", arCam);
+            SetSerializedRef(cameraGeo, "cameraManager", camManager);
+
             SetSerializedRef(tracker, "planeManager", planeManager);
             SetSerializedRef(tracker, "pointCloudManager", pointCloudManager);
             SetSerializedRef(tracker, "floorPlaneMaterial", floorPlaneMat);
             SetSerializedRef(tracker, "obstaclePlaneMaterial", obstaclePlaneMat);
             SetSerializedRef(tracker, "wallPlaneMaterial", wallPlaneMat);
 
+            SetSerializedRef(shadowReceiver, "arCamera", arCam);
+            SetSerializedRef(shadowReceiver, "planeTracker", tracker);
+            SetSerializedRef(shadowReceiver, "roomModel", roomModel);
+            SetSerializedRef(shadowReceiver, "shadowReceiverMaterial", shadowCatcherMat);
+
             SetSerializedRef(ruler, "arCamera", arCam);
             SetSerializedRef(ruler, "cameraManager", camManager);
             SetSerializedRef(ruler, "occlusionManager", occlusionManager);
             SetSerializedRef(ruler, "raycastManager", raycastManager);
             SetSerializedRef(ruler, "metricsLogger", logger);
+            SetSerializedRef(ruler, "cameraGeometry", cameraGeo);
 
             SetSerializedRef(controller, "arCamera", arCam);
             SetSerializedRef(controller, "raycastManager", raycastManager);
             SetSerializedRef(controller, "anchorManager", anchorManager);
             SetSerializedRef(controller, "occlusionManager", occlusionManager);
+            SetSerializedRef(controller, "cameraGeometry", cameraGeo);
             SetSerializedRef(controller, "planeTracker", tracker);
             SetSerializedRef(controller, "roomModel", roomModel);
             SetSerializedRef(controller, "solver", solver);
             SetSerializedRef(controller, "modeSwitcher", switcher);
             SetSerializedRef(controller, "metricsLogger", logger);
             SetSerializedRef(controller, "arRuler", ruler);
+            SetSerializedRef(controller, "dimensionGizmo", dimGizmo);
             SetSerializedObjectList(controller, "furniturePrefabs", furniturePrefabs);
 
+            SetSerializedRef(hud, "arCamera", arCam);
             SetSerializedRef(hud, "placementController", controller);
             SetSerializedRef(hud, "modeSwitcher", switcher);
             SetSerializedRef(hud, "metricsLogger", logger);
@@ -228,6 +248,71 @@ namespace ARFurniture.Editor
                     "Android ARCore Settings",
                     "Da tu dong bat Google ARCore Loader, URP ARBackground, API 24, IL2CPP ARM64, OpenGLES3.",
                     "OK");
+            }
+        }
+
+        /// <summary>
+        /// Cau hinh san build iOS (Apple ARKit, iOS 15+, ARM64, Metal, quyen Camera) de mo tren MacBook + Xcode build thang len iPhone 14.
+        /// </summary>
+        [MenuItem("AR Furniture/5. Configure iOS ARKit Build Settings")]
+        public static void ConfigureIOSBuildSettings()
+        {
+            SetupIOSARKitXR();
+
+            PlayerSettings.companyName = "HCMUS_K2024";
+            PlayerSettings.productName = "AR Furniture Placement";
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, "com.hcmus.arfurniture");
+            PlayerSettings.iOS.targetOSVersionString = "15.0";
+            PlayerSettings.iOS.cameraUsageDescription = "Ung dung can quyen Camera de quet khong gian AR va bo tri noi that 3D.";
+            PlayerSettings.iOS.requiresFullScreen = true;
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
+            PlayerSettings.SetArchitecture(NamedBuildTarget.iOS, 1); // ARM64
+
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS, new[] { GraphicsDeviceType.Metal });
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("[ARFurnitureSceneBuilder] Da cau hinh xong iOS ARKit (iOS 15+, IL2CPP ARM64, Metal).");
+
+            if (!Application.isBatchMode)
+            {
+                EditorUtility.DisplayDialog(
+                    "iOS ARKit Settings",
+                    "Da tu dong bat Apple ARKit Loader, Metal, ARM64, iOS 15+ va Camera Usage Description.\nMo File -> Build Profiles -> iOS de xuat Xcode Project tren macOS.",
+                    "OK");
+            }
+        }
+
+        [MenuItem("AR Furniture/6. Build iOS Xcode Project (Run on macOS)")]
+        public static void BuildIOSXcodeProjectBatch()
+        {
+            CreatePrefabsAndDemoScene();
+            ConfigureIOSBuildSettings();
+
+            string envOut = System.Environment.GetEnvironmentVariable("AR_IOS_XCODE_OUTPUT_DIR");
+            string outDir = !string.IsNullOrEmpty(envOut)
+                ? envOut
+                : Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "builds", "iOS_Xcode"));
+            Directory.CreateDirectory(outDir);
+
+            BuildPlayerOptions opts = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = outDir,
+                target = BuildTarget.iOS,
+                options = BuildOptions.None
+            };
+
+            BuildReport report = BuildPipeline.BuildPlayer(opts);
+            if (report.summary.result == BuildResult.Succeeded)
+            {
+                Debug.Log($"[ARFurnitureSceneBuilder] XUAT XCODE PROJECT THANH CONG: {outDir}");
+                if (Application.isBatchMode) EditorApplication.Exit(0);
+            }
+            else
+            {
+                Debug.LogError($"[ARFurnitureSceneBuilder] XUAT XCODE THAT BAI: {report.summary.result}");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
             }
         }
 
@@ -338,6 +423,16 @@ namespace ARFurniture.Editor
                 AssetDatabase.CreateAsset(urpAsset, urpAssetPath);
             }
             urpAsset.useSRPBatcher = true;
+
+            // Bat bong do mem thoi gian thuc cho URP Shadow Catcher (Y1)
+            SerializedObject urpSo = new SerializedObject(urpAsset);
+            SetBoolProp(urpSo, "m_MainLightShadowsSupported", true);
+            SetBoolProp(urpSo, "m_SoftShadowsSupported", true);
+            SetIntProp(urpSo, "m_MainLightShadowmapResolution", 2048);
+            SetFloatProp(urpSo, "m_ShadowDistance", 12.0f);
+            SetIntProp(urpSo, "m_ShadowCascadeCount", 2);
+            urpSo.ApplyModifiedPropertiesWithoutUndo();
+
             EditorUtility.SetDirty(urpAsset);
 
             GraphicsSettings.defaultRenderPipeline = urpAsset;
@@ -425,6 +520,71 @@ namespace ARFurniture.Editor
             AssetDatabase.SaveAssets();
         }
 
+        private static void SetupIOSARKitXR()
+        {
+            EnsureFolder("Assets/XR");
+            EnsureFolder(XRSettingsDir);
+
+            if (!EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.k_SettingsKey, out XRGeneralSettingsPerBuildTarget perBuildTarget) ||
+                perBuildTarget == null)
+            {
+                string generalPath = "Assets/XR/XRGeneralSettingsPerBuildTarget.asset";
+                perBuildTarget = AssetDatabase.LoadAssetAtPath<XRGeneralSettingsPerBuildTarget>(generalPath);
+                if (perBuildTarget == null)
+                {
+                    perBuildTarget = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>();
+                    AssetDatabase.CreateAsset(perBuildTarget, generalPath);
+                }
+                EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, perBuildTarget, true);
+            }
+
+            if (!perBuildTarget.HasSettingsForBuildTarget(BuildTargetGroup.iOS))
+                perBuildTarget.CreateDefaultSettingsForBuildTarget(BuildTargetGroup.iOS);
+            if (!perBuildTarget.HasManagerSettingsForBuildTarget(BuildTargetGroup.iOS))
+                perBuildTarget.CreateDefaultManagerSettingsForBuildTarget(BuildTargetGroup.iOS);
+
+            XRGeneralSettings iosGeneral = perBuildTarget.SettingsForBuildTarget(BuildTargetGroup.iOS);
+            iosGeneral.InitManagerOnStart = true;
+
+            XRManagerSettings iosManager = perBuildTarget.ManagerSettingsForBuildTarget(BuildTargetGroup.iOS);
+            string arkitLoaderType = typeof(ARKitLoader).FullName;
+            if (!XRPackageMetadataStore.IsLoaderAssigned(arkitLoaderType, BuildTargetGroup.iOS))
+            {
+                bool assigned = XRPackageMetadataStore.AssignLoader(iosManager, arkitLoaderType, BuildTargetGroup.iOS);
+                Debug.Log($"[ARFurnitureSceneBuilder] Gan ARKitLoader cho iOS: {assigned}");
+            }
+
+            EditorUtility.SetDirty(perBuildTarget);
+            EditorUtility.SetDirty(iosGeneral);
+            EditorUtility.SetDirty(iosManager);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static Material EnsureRealTimeShadowCatcherMaterial()
+        {
+            string matPath = $"{MaterialsDir}/ARShadowCatcher.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            Shader sh = Shader.Find("ARFurniture/TransparentShadowReceiver");
+            if (mat == null && sh != null)
+            {
+                mat = new Material(sh);
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            if (mat != null && sh != null && mat.shader != sh)
+            {
+                mat.shader = sh;
+            }
+            if (mat != null)
+            {
+                if (mat.HasProperty("_ShadowColor"))
+                    mat.SetColor("_ShadowColor", new Color(0.04f, 0.05f, 0.08f, 0.45f));
+                if (mat.HasProperty("_EdgeFade"))
+                    mat.SetFloat("_EdgeFade", 0.22f);
+                EditorUtility.SetDirty(mat);
+            }
+            return mat;
+        }
+
         private static void ConfigureImportedNormalMaps()
         {
             if (!Directory.Exists(TexturesDir)) return;
@@ -455,10 +615,10 @@ namespace ARFurniture.Editor
                     for (int x = 0; x < sz; x++)
                     {
                         float nx = (x / (float)(sz - 1)) * 2f - 1f;
-                        // Bong tiep xuc mem dang hinh chu nhat bo tron
+                        // Bong tiep xuc ambient occlusion nhe ket hop voi bong do dong ARShadowCatcher
                         float rx = Mathf.Clamp01(1f - Mathf.Pow(Mathf.Abs(nx), 2.4f));
                         float ry = Mathf.Clamp01(1f - Mathf.Pow(Mathf.Abs(ny), 2.4f));
-                        float alpha = rx * ry * 0.42f;
+                        float alpha = rx * ry * 0.20f;
                         tex.SetPixel(x, y, new Color(0f, 0f, 0f, alpha));
                     }
                 }
@@ -657,6 +817,24 @@ namespace ARFurniture.Editor
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
             Object.DestroyImmediate(go);
             return saved;
+        }
+
+        private static void SetBoolProp(SerializedObject so, string propName, bool val)
+        {
+            SerializedProperty p = so.FindProperty(propName);
+            if (p != null) p.boolValue = val;
+        }
+
+        private static void SetIntProp(SerializedObject so, string propName, int val)
+        {
+            SerializedProperty p = so.FindProperty(propName);
+            if (p != null) p.intValue = val;
+        }
+
+        private static void SetFloatProp(SerializedObject so, string propName, float val)
+        {
+            SerializedProperty p = so.FindProperty(propName);
+            if (p != null) p.floatValue = val;
         }
 
         private static void SetSerializedRef(Object target, string fieldName, Object value)

@@ -5,6 +5,7 @@ using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
 using ARFurniture.Experiment;
+using ARFurniture.Tracking;
 
 namespace ARFurniture.Measurement
 {
@@ -22,6 +23,7 @@ namespace ARFurniture.Measurement
         [SerializeField] private AROcclusionManager occlusionManager;
         [SerializeField] private ARRaycastManager raycastManager;
         [SerializeField] private ExperimentMetricsLogger metricsLogger;
+        [SerializeField] private ARCameraGeometryInfo cameraGeometry;
 
         [Header("Hien thi thuoc do 3D")]
         [SerializeField] private LineRenderer rulerLine;
@@ -57,6 +59,7 @@ namespace ARFurniture.Measurement
             if (occlusionManager == null) occlusionManager = FindAnyObjectByType<AROcclusionManager>();
             if (raycastManager == null) raycastManager = FindAnyObjectByType<ARRaycastManager>();
             if (metricsLogger == null) metricsLogger = FindAnyObjectByType<ExperimentMetricsLogger>();
+            if (cameraGeometry == null) cameraGeometry = FindAnyObjectByType<ARCameraGeometryInfo>();
 
             EnsureLineRenderer();
         }
@@ -140,35 +143,30 @@ namespace ARFurniture.Measurement
 
             using (depthImage)
             {
-                if (!cameraManager.TryGetIntrinsics(out XRCameraIntrinsics intrinsics))
-                    return false;
-
                 float uNorm = Mathf.Clamp01(screenPos.x / Mathf.Max(1, Screen.width));
                 float vNorm = Mathf.Clamp01(screenPos.y / Mathf.Max(1, Screen.height));
 
-                int depthX = Mathf.Clamp(Mathf.RoundToInt(uNorm * (depthImage.width - 1)), 0, depthImage.width - 1);
-                int depthY = Mathf.Clamp(Mathf.RoundToInt((1f - vNorm) * (depthImage.height - 1)), 0, depthImage.height - 1);
+                Matrix4x4 dispMat = cameraGeometry != null ? cameraGeometry.DisplayMatrix : Matrix4x4.identity;
+                bool hasDisp = cameraGeometry != null && cameraGeometry.HasDisplayMatrix;
+                if (!ARCameraGeometryInfo.ViewportToDepthPixel(
+                    new Vector2(uNorm, vNorm), dispMat, hasDisp, depthImage.width, depthImage.height, out int depthX, out int depthY))
+                {
+                    return false;
+                }
 
                 float medianDepthMeters = SampleMedian3x3Meters(depthImage, depthX, depthY);
                 if (medianDepthMeters <= 0.1f || medianDepthMeters > 8.0f)
                     return false;
 
-                float scaleX = (float)depthImage.width / Mathf.Max(1, intrinsics.resolution.x);
-                float scaleY = (float)depthImage.height / Mathf.Max(1, intrinsics.resolution.y);
-
-                float fx = intrinsics.focalLength.x * scaleX;
-                float fy = intrinsics.focalLength.y * scaleY;
-                float cx = intrinsics.principalPoint.x * scaleX;
-                float cy = intrinsics.principalPoint.y * scaleY;
-
-                if (fx <= 1e-3f || fy <= 1e-3f)
+                // Dung truc tiep tia camera da dong bo projectionMatrix (P_t tu K & displayMatrix) de chieu nguoc
+                // dam bao chinh xac dong nhat cho ca man hinh doc/ngang tren ca Android ARCore va iOS ARKit
+                Ray screenRay = arCamera.ScreenPointToRay(screenPos);
+                Vector3 rayDirCam = arCamera.transform.InverseTransformDirection(screenRay.direction);
+                if (rayDirCam.z <= 1e-4f)
                     return false;
 
-                float camX = (depthX - cx) * medianDepthMeters / fx;
-                float camY = (cy - depthY) * medianDepthMeters / fy;
-                float camZ = medianDepthMeters;
-
-                worldPoint = arCamera.transform.TransformPoint(new Vector3(camX, camY, camZ));
+                Vector3 camPt = rayDirCam * (medianDepthMeters / rayDirCam.z);
+                worldPoint = arCamera.transform.TransformPoint(camPt);
                 return true;
             }
         }

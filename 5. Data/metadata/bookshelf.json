@@ -57,7 +57,7 @@
     "sqrt_delta_max_mm": 1.812,
     "e_dim_mm": 0.048,
     "glb_size_kb": 137.2,
-    "qem_time_ms": 636.6,
+    "qem_time_ms": 401.07,
     "max_quadric_error": 3.285e-06
   }
 }

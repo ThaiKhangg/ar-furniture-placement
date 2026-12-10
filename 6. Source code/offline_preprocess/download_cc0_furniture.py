@@ -1,7 +1,7 @@
 """
-Tai 6 mo hinh noi that 3D that (giay phep CC0 1.0 - Public Domain) tu Poly Haven API,
-giai ma cau truc glTF 2.0 (ap dung day du ma tran bien doi node), luu .obj (kem UV)
-va anh texture PBR (diffuse + normal) vao 5. Data/raw_models/ de dua vao quy trinh QEM.
+Tai 8 mo hinh noi that 3D that (giay phep CC0 1.0 - Public Domain) tu Poly Haven API
+(6 mau phong khach/an + 2 mau phong ngu), giai ma cau truc glTF 2.0 (ap dung day du ma tran node),
+luu .obj (kem UV) va anh texture PBR (diffuse + normal) vao 5. Data/raw_models/ de dua vao quy trinh QEM.
 """
 
 import json
@@ -19,7 +19,7 @@ MODEL_SPECS = [
     {
         "id": "sofa_3seat",
         "polyhaven_id": "sofa_03",
-        "name": "Sofa 3 cho",
+        "name": "Sofa 3 chỗ",
         "category": "sofa",
         "target_dimensions_m": [2.15, 0.88, 0.88],
         "allowed_support_types": ["HorizontalUp"],
@@ -33,7 +33,7 @@ MODEL_SPECS = [
     {
         "id": "coffee_table",
         "polyhaven_id": "CoffeeTable_01",
-        "name": "Ban tra",
+        "name": "Bàn trà",
         "category": "table",
         "target_dimensions_m": [1.20, 0.44, 0.68],
         "allowed_support_types": ["HorizontalUp"],
@@ -47,7 +47,7 @@ MODEL_SPECS = [
     {
         "id": "armchair",
         "polyhaven_id": "ArmChair_01",
-        "name": "Ghe don",
+        "name": "Ghế đơn",
         "category": "chair",
         "target_dimensions_m": [0.82, 0.96, 0.78],
         "allowed_support_types": ["HorizontalUp"],
@@ -61,7 +61,7 @@ MODEL_SPECS = [
     {
         "id": "tv_cabinet",
         "polyhaven_id": "ClassicConsole_01",
-        "name": "Ke TV",
+        "name": "Kệ TV",
         "category": "cabinet",
         "target_dimensions_m": [1.55, 0.62, 0.46],
         "allowed_support_types": ["HorizontalUp"],
@@ -75,7 +75,7 @@ MODEL_SPECS = [
     {
         "id": "dining_table",
         "polyhaven_id": "round_wooden_table_01",
-        "name": "Ban an",
+        "name": "Bàn ăn",
         "category": "table",
         "target_dimensions_m": [1.20, 0.76, 1.20],
         "allowed_support_types": ["HorizontalUp"],
@@ -89,7 +89,7 @@ MODEL_SPECS = [
     {
         "id": "bookshelf",
         "polyhaven_id": "wooden_bookshelf_worn",
-        "name": "Ke sach",
+        "name": "Kệ sách",
         "category": "shelf",
         "target_dimensions_m": [0.95, 1.80, 0.38],
         "allowed_support_types": ["HorizontalUp"],
@@ -98,6 +98,34 @@ MODEL_SPECS = [
         "clearance_m": {"front": 0.65, "back": 0.02, "left": 0.15, "right": 0.15},
         "density_kg_m3": 62.0,
         "base_color_rgba": [0.48, 0.36, 0.24, 1.0],
+        "max_qem_err_mm": 2.5,
+    },
+    {
+        "id": "bed_double",
+        "polyhaven_id": "GothicBed_01",
+        "name": "Giường ngủ",
+        "category": "bed",
+        "target_dimensions_m": [1.53, 1.58, 2.10],
+        "allowed_support_types": ["HorizontalUp"],
+        "is_support_surface": False,
+        "against_wall": True,
+        "clearance_m": {"front": 0.75, "back": 0.02, "left": 0.55, "right": 0.55},
+        "density_kg_m3": 36.0,
+        "base_color_rgba": [0.46, 0.35, 0.27, 1.0],
+        "max_qem_err_mm": 6.5,
+    },
+    {
+        "id": "nightstand",
+        "polyhaven_id": "ClassicNightstand_01",
+        "name": "Tủ đầu giường",
+        "category": "cabinet",
+        "target_dimensions_m": [0.57, 0.70, 0.42],
+        "allowed_support_types": ["HorizontalUp"],
+        "is_support_surface": True,
+        "against_wall": True,
+        "clearance_m": {"front": 0.55, "back": 0.02, "left": 0.15, "right": 0.15},
+        "density_kg_m3": 60.0,
+        "base_color_rgba": [0.48, 0.34, 0.24, 1.0],
         "max_qem_err_mm": 2.5,
     },
 ]

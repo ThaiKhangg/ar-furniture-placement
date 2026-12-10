@@ -242,6 +242,102 @@ namespace ARFurniture.Placement
             }
         }
 
+        /// <summary>
+        /// Thuat toan 3.6 (Y3 - Auto-Fit to Space):
+        /// Tim kiem nhi phan 8 buoc tren mien ty le s thuoc [minScale, maxScale] (mac dinh [1/3, 1.0])
+        /// de tim ty le LON NHAT s* sao cho mon noi that thoa man toan bo rang buoc cung Omega
+        /// (OBB-SAT ao-ao, vat can that 3 lop, bien da giac phong, be mat do) tai vi tri hien tai.
+        /// </summary>
+        public bool FindMaxValidScale(
+            Vector3 targetPos,
+            Quaternion rotation,
+            FurnitureMetadata metadata,
+            float hostPlaneY,
+            string hostSurfaceType,
+            IReadOnlyList<Vector2> floorPolygonXZ,
+            IReadOnlyList<PlacedItemOBB> existingItems,
+            float minScale,
+            float maxScale,
+            out float bestScale,
+            out PlacementEvaluation bestEval,
+            int ignoreInstanceId = -1,
+            Func<WorldOBB, bool> realEnvClearCheck = null)
+        {
+            using (s_SolverMarker.Auto())
+            {
+                float lo = Mathf.Clamp(minScale, 0.25f, 1.0f);
+                float hi = Mathf.Clamp(maxScale, lo, 1.0f);
+                Vector3 basePos = new Vector3(targetPos.x, hostPlaneY, targetPos.z);
+
+                // Kiem tra ngay ty le toi da 1:1
+                PlacementEvaluation maxEval = EvaluateAtPose(
+                    basePos, rotation, basePos, metadata, hostPlaneY, hostSurfaceType,
+                    floorPolygonXZ, existingItems, ignoreInstanceId, true, hi, realEnvClearCheck);
+                if (maxEval.IsValid)
+                {
+                    bestScale = hi;
+                    maxEval.SuggestedPosition = basePos;
+                    maxEval.FinalRotation = rotation;
+                    bestEval = maxEval;
+                    return true;
+                }
+
+                // Kiem tra ty le toi thieu (mac dinh 1/3)
+                PlacementEvaluation minEval = EvaluateAtPose(
+                    basePos, rotation, basePos, metadata, hostPlaneY, hostSurfaceType,
+                    floorPolygonXZ, existingItems, ignoreInstanceId, true, lo, realEnvClearCheck);
+                if (!minEval.IsValid)
+                {
+                    bestScale = lo;
+                    minEval.SuggestedPosition = basePos;
+                    minEval.FinalRotation = rotation;
+                    bestEval = minEval;
+                    return false;
+                }
+
+                // Tim kiem nhi phan 8 buoc (do chinh xac < 0.3%, chi phi < 0.5ms)
+                PlacementEvaluation validEval = minEval;
+                for (int iter = 0; iter < 8; iter++)
+                {
+                    float mid = 0.5f * (lo + hi);
+                    PlacementEvaluation midEval = EvaluateAtPose(
+                        basePos, rotation, basePos, metadata, hostPlaneY, hostSurfaceType,
+                        floorPolygonXZ, existingItems, ignoreInstanceId, true, mid, realEnvClearCheck);
+                    if (midEval.IsValid)
+                    {
+                        lo = mid;
+                        validEval = midEval;
+                    }
+                    else
+                    {
+                        hi = mid;
+                    }
+                }
+
+                // Lam tron xuong muc 1% an toan de dam bao chac chan nam trong Omega
+                float safeScale = Mathf.Max(minScale, Mathf.Floor(lo * 100f) / 100f);
+                PlacementEvaluation finalEval = EvaluateAtPose(
+                    basePos, rotation, basePos, metadata, hostPlaneY, hostSurfaceType,
+                    floorPolygonXZ, existingItems, ignoreInstanceId, true, safeScale, realEnvClearCheck);
+
+                if (finalEval.IsValid)
+                {
+                    bestScale = safeScale;
+                    finalEval.SuggestedPosition = basePos;
+                    finalEval.FinalRotation = rotation;
+                    bestEval = finalEval;
+                }
+                else
+                {
+                    bestScale = lo;
+                    validEval.SuggestedPosition = basePos;
+                    validEval.FinalRotation = rotation;
+                    bestEval = validEval;
+                }
+                return true;
+            }
+        }
+
         private PlacementEvaluation EvaluateAtPose(
             Vector3 pos,
             Quaternion rot,

@@ -8,41 +8,52 @@ using ARFurniture.Data;
 using ARFurniture.Experiment;
 using ARFurniture.Geometry;
 using ARFurniture.Measurement;
+using ARFurniture.Rendering;
 using ARFurniture.Tracking;
 
 namespace ARFurniture.Placement
 {
+    public enum TwoFingerGestureMode
+    {
+        Undecided = 0,
+        PinchScale = 1,
+        RotateYaw = 2
+    }
+
     /// <summary>
-    /// Bo dieu khien chinh cua ung dung AR noi that (v3):
-    /// - Phan biet san thuc te (do cao thap nhat) va do vat thuc te qua 3 lop:
-    ///   (1) Mat phang ngang cao hon san >= 16cm tu dong sinh OBB vat can thuc;
-    ///   (2) Dam may diem dac trung 3D (ARPointCloudManager) loc vat can trong khoang cao [14cm, 145cm];
-    ///   (3) Luoi 18 diem Depth API (AROcclusionManager) + vung cam thu cong tu Phong S.
-    /// - Raycast chi bat mat san thuc te (hoac chieu tia len mat phang san toan hoc) de do ao khong nhay len ban/giuong that.
-    /// - Ho tro chon truc tiep tung mon trong danh muc 6 mau va dieu chinh ty le kich thuoc [50%..180%] (mac dinh 1:1).
+    /// Bo dieu khien chinh cua ung dung AR noi that (v4 - da nen tang Android ARCore + iOS ARKit):
+    /// - Phan biet san thuc te (do cao thap nhat / ARKit Floor) va do vat thuc te qua 3 lop:
+    ///   (1) Mat phang ngang cao hon san >= 16cm (hoac ARKit Table/Seat/Couch) sinh OBB vat can thuc;
+    ///   (2) Dam may diem 3D (ARPointCloudManager) trong khoang [14cm, 145cm];
+    ///   (3) Luoi 18 diem Depth API (dung displayMatrix) + vung cam thu cong tu Phong S.
+    /// - Cu chi 2 ngon co bo tach y dinh (Pinch-to-Scale [1/3..1:1] vs Xoay atan2 quanh truc Y).
+    /// - Thuat toan "Khop khe" (Auto-Fit Binary Search 8 buoc tren Omega) goi y kich thuoc mua do vua khoang trong.
+    /// - Thuoc kich thuoc 3D truc tiep doc canh OBB + Luu/tai phuong an bo tri phong (Layout JSON).
     /// </summary>
     public class FurniturePlacementController : MonoBehaviour
     {
-        public const float MinScale = 0.50f;
+        public const float DefaultMinScale = 1f / 3f;
         public const float MaxScale = 1.00f;
         public const float DefaultScale = 1.00f;
-
-        public static float ClampScale(float scale)
-        {
-            return Mathf.Clamp(scale, MinScale, MaxScale);
-        }
 
         [Header("Thanh phan AR Foundation")]
         [SerializeField] private Camera arCamera;
         [SerializeField] private ARRaycastManager raycastManager;
         [SerializeField] private ARAnchorManager anchorManager;
         [SerializeField] private AROcclusionManager occlusionManager;
+        [SerializeField] private ARCameraGeometryInfo cameraGeometry;
         [SerializeField] private RoomPlaneTracker planeTracker;
         [SerializeField] private RoomModelBuilder roomModel;
         [SerializeField] private ConstraintPlacementSolver solver;
         [SerializeField] private ExperimentModeSwitcher modeSwitcher;
         [SerializeField] private ExperimentMetricsLogger metricsLogger;
         [SerializeField] private ARRulerController arRuler;
+        [SerializeField] private DimensionGizmoRenderer dimensionGizmo;
+
+        [Header("Cau hinh ty le thu nho chu dong (mac dinh 1/3 -> 1:1)")]
+        [Tooltip("Ty le thu nho nho nhat cho phep (mac dinh 1/3 = 0.333, co the thay doi trong Inspector).")]
+        [Range(0.20f, 0.80f)]
+        [SerializeField] private float minScaleRatio = DefaultMinScale;
 
         [Header("Kho Prefab noi that (co gan FurnitureMetadata & BoxCollider)")]
         [SerializeField] private List<GameObject> furniturePrefabs = new List<GameObject>();
@@ -65,6 +76,7 @@ namespace ARFurniture.Placement
         private float m_PreviewYawDeg;
         private float m_PreviewScale = DefaultScale;
         private bool m_AngleSnapEnabled = true;
+        private bool m_ShowDimensionGizmo = true;
 
         private GameObject m_PreviewObject;
         private FurnitureMetadata m_PreviewMeta;
@@ -82,6 +94,13 @@ namespace ARFurniture.Placement
         private Quaternion m_LastValidSelectedRot;
         private float m_LastValidSelectedScale = DefaultScale;
 
+        // Trang thai tach y dinh cu chi 2 ngon (Pinch-to-Scale vs RotateYaw)
+        private bool m_TwoFingerActive;
+        private TwoFingerGestureMode m_TwoFingerMode = TwoFingerGestureMode.Undecided;
+        private float m_TwoFingerStartDist;
+        private float m_TwoFingerStartScale = DefaultScale;
+        private float m_TwoFingerAccumAngleDeg;
+
         // Bo dem giam tan suat goi Mode C khi vi tri thay doi < 1cm
         private Vector3 m_LastSolvedInputPos = new Vector3(9999f, 9999f, 9999f);
         private float m_LastSolvedYaw = -999f;
@@ -90,11 +109,16 @@ namespace ARFurniture.Placement
         private int m_LastSolvedItemKey = -1;
         private const float ReSolveMoveThresholdSq = 0.01f * 0.01f;
 
+        // Thong bao ngan gon cho thao tac Khop khe / Luu tai bo cuc
+        private string m_TransientStatusMessage = "";
+        private float m_TransientMessageUntilTime;
+
         // Vung HUD do ARFurnitureHUD cap nhat moi khung de chan raycast xuyen qua nut bam
         public bool BlockWorldInput { get; set; }
         public float HudTopBlockedHeightPx { get; set; }
         public float HudBottomBlockedHeightPx { get; set; }
 
+        public float MinScale => Mathf.Clamp(minScaleRatio, 0.20f, 0.85f);
         public int SelectedIndex => m_SelectedCatalogIndex;
         public int CatalogCount => GetCatalogCount();
         public int PlacedCount => m_PlacedObjects.Count;
@@ -102,17 +126,24 @@ namespace ARFurniture.Placement
         public bool HasPreviewTarget => m_HasValidPreviewTarget;
         public bool HasSelectedPlacedItem => m_SelectedPlacedObject != null;
         public bool AngleSnapEnabled => m_AngleSnapEnabled;
+        public bool ShowDimensionGizmo => m_ShowDimensionGizmo;
+        public TwoFingerGestureMode ActiveTwoFingerMode => m_TwoFingerMode;
         public bool HasFloorDetected => planeTracker != null && planeTracker.HasFloorPlane;
         public int AutoDetectedRealObstacleCount => planeTracker != null ? planeTracker.AutoRealObstacleCount : 0;
         public int TrackedElevatedFeatureCount => planeTracker != null ? planeTracker.TrackedElevatedFeatureCount : 0;
         public bool IsDepthApiLive => roomModel != null && roomModel.IsDepthApiLive;
+        public ARCameraGeometryInfo CameraGeometry => cameraGeometry;
+        public DimensionGizmoRenderer DimensionGizmo => dimensionGizmo;
+
+        public string TransientStatusMessage =>
+            Time.realtimeSinceStartup <= m_TransientMessageUntilTime ? m_TransientStatusMessage : "";
 
         public float ActiveScale
         {
             get
             {
                 if (m_SelectedPlacedObject != null)
-                    return Mathf.Clamp(m_SelectedPlacedObject.transform.localScale.x, MinScale, MaxScale);
+                    return ClampScale(m_SelectedPlacedObject.transform.localScale.x, MinScale);
                 return m_PreviewScale;
             }
         }
@@ -130,6 +161,17 @@ namespace ARFurniture.Placement
             }
         }
 
+        public float ActiveItemDistanceMeters
+        {
+            get
+            {
+                if (arCamera == null) return 0f;
+                GameObject active = m_SelectedPlacedObject != null ? m_SelectedPlacedObject : (m_HasValidPreviewTarget ? m_PreviewObject : null);
+                if (active == null) return 0f;
+                return Vector3.Distance(arCamera.transform.position, active.transform.position);
+            }
+        }
+
         public string CurrentItemName
         {
             get
@@ -140,18 +182,45 @@ namespace ARFurniture.Placement
             }
         }
 
+        public static float ClampScale(float scale, float minScale = DefaultMinScale)
+        {
+            float clampedMin = Mathf.Clamp(minScale, 0.20f, MaxScale);
+            return Mathf.Clamp(scale, clampedMin, MaxScale);
+        }
+
+        /// <summary>
+        /// Ham tinh phan loai y dinh cu chi 2 ngon (Pinch-to-Scale vs Xoay quanh truc Y).
+        /// Tach biet 2 phep bien doi de thu nho khong bi xoay lech va nguoc lai.
+        /// </summary>
+        public static TwoFingerGestureMode ClassifyTwoFingerGesture(float distChangeRatio, float absAccumAngleDeg)
+        {
+            bool scaleTriggered = distChangeRatio >= 0.06f;
+            bool rotTriggered = absAccumAngleDeg >= 6.0f;
+
+            if (!scaleTriggered && !rotTriggered)
+                return TwoFingerGestureMode.Undecided;
+
+            // Quy doi 10% thay doi khoang cach tuong duong ~10 do xoay de so sanh cong bang
+            if (scaleTriggered && (!rotTriggered || distChangeRatio * 100f >= absAccumAngleDeg))
+                return TwoFingerGestureMode.PinchScale;
+
+            return TwoFingerGestureMode.RotateYaw;
+        }
+
         private void Awake()
         {
             if (arCamera == null) arCamera = Camera.main;
             if (raycastManager == null) raycastManager = FindAnyObjectByType<ARRaycastManager>();
             if (anchorManager == null) anchorManager = FindAnyObjectByType<ARAnchorManager>();
             if (occlusionManager == null) occlusionManager = FindAnyObjectByType<AROcclusionManager>();
+            if (cameraGeometry == null) cameraGeometry = FindAnyObjectByType<ARCameraGeometryInfo>();
             if (planeTracker == null) planeTracker = FindAnyObjectByType<RoomPlaneTracker>();
             if (roomModel == null) roomModel = FindAnyObjectByType<RoomModelBuilder>();
             if (solver == null) solver = FindAnyObjectByType<ConstraintPlacementSolver>();
             if (modeSwitcher == null) modeSwitcher = FindAnyObjectByType<ExperimentModeSwitcher>();
             if (metricsLogger == null) metricsLogger = FindAnyObjectByType<ExperimentMetricsLogger>();
             if (arRuler == null) arRuler = FindAnyObjectByType<ARRulerController>();
+            if (dimensionGizmo == null) dimensionGizmo = FindAnyObjectByType<DimensionGizmoRenderer>();
 
             m_FeaturePointClearCheck = CheckFeaturePointClearance;
             m_Catalog = FurnitureMetadata.LoadCatalog();
@@ -163,12 +232,12 @@ namespace ARFurniture.Placement
         {
             if (modeSwitcher == null) return;
 
-            // Cap nhat OBB cac mon da dat + vat can thuc tu dong + vung cam moi khung hinh
             RebuildPlacedOBBList();
 
             if (modeSwitcher.CurrentTool == InteractionTool.ARRuler)
             {
                 SetPreviewVisible(false);
+                if (dimensionGizmo != null) dimensionGizmo.Hide();
                 if (!BlockWorldInput)
                     HandleRulerInput();
                 return;
@@ -177,6 +246,7 @@ namespace ARFurniture.Placement
             if (modeSwitcher.CurrentTool == InteractionTool.RoomSetup)
             {
                 SetPreviewVisible(false);
+                if (dimensionGizmo != null) dimensionGizmo.Hide();
                 if (!BlockWorldInput)
                     HandleRoomSetupInput();
                 return;
@@ -194,6 +264,13 @@ namespace ARFurniture.Placement
             {
                 UpdatePreviewFromScreenCenterOrTouch();
             }
+        }
+
+        public void ToggleDimensionGizmo()
+        {
+            m_ShowDimensionGizmo = !m_ShowDimensionGizmo;
+            if (!m_ShowDimensionGizmo && dimensionGizmo != null)
+                dimensionGizmo.Hide();
         }
 
         public void SelectNextFurniture()
@@ -246,18 +323,21 @@ namespace ARFurniture.Placement
 
         public void AdjustActiveScale(float delta)
         {
-            float nextScale = Mathf.Round((ActiveScale + delta) * 10f) / 10f;
-            SetActiveScale(nextScale);
+            float rawNext = ActiveScale + delta;
+            float snappedNext = Mathf.Abs(rawNext - DefaultScale) < 0.04f
+                ? DefaultScale
+                : Mathf.Round(rawNext * 100f) / 100f;
+            SetActiveScale(snappedNext, allowInvalidWhileInteracting: false);
         }
 
         public void ResetActiveScaleTo1To1()
         {
-            SetActiveScale(DefaultScale);
+            SetActiveScale(DefaultScale, allowInvalidWhileInteracting: false);
         }
 
-        public void SetActiveScale(float targetScale)
+        public void SetActiveScale(float targetScale, bool allowInvalidWhileInteracting = false)
         {
-            float clamped = ClampScale(targetScale);
+            float clamped = ClampScale(targetScale, MinScale);
 
             if (m_SelectedPlacedObject != null && m_SelectedPlacedMeta != null)
             {
@@ -268,15 +348,15 @@ namespace ARFurniture.Placement
                 m_SelectedPlacedObject.transform.localScale = Vector3.one * clamped;
                 ApplyMoveToSelectedPlaced(prevPos, prevRot, forceSolve: true);
 
-                if (modeSwitcher != null && modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid)
+                if (!allowInvalidWhileInteracting && modeSwitcher != null && modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid)
                 {
-                    // Neu phong to gay va cham ma Mode B/C khong dich chuyen duoc -> hoan tac ty le hop le truoc do
                     m_SelectedPlacedObject.transform.localScale = Vector3.one * prevScale;
                     m_SelectedPlacedObject.transform.SetPositionAndRotation(prevPos, prevRot);
                     InvalidateSolverCache();
                     ApplyMoveToSelectedPlaced(prevPos, prevRot, forceSolve: true);
+                    ShowTransientMessage("Phóng lớn gây va chạm - bấm 'Khớp khe' để chọn cỡ lớn nhất vừa khe");
                 }
-                else
+                else if (m_LastEval.IsValid)
                 {
                     m_LastValidSelectedScale = clamped;
                 }
@@ -288,6 +368,172 @@ namespace ARFurniture.Placement
                 m_PreviewObject.transform.localScale = Vector3.one * m_PreviewScale;
             InvalidateSolverCache();
         }
+
+        /// <summary>
+        /// Y3 (Thuat toan 3.6): Tu dong tim ty le LON NHAT s* trong [MinScale, 1.0] sao cho
+        /// mon do dang chon/xem truoc vua khit khoang trong thuc te (khong va cham ao/that, khong vuot bien).
+        /// </summary>
+        public bool AutoFitActiveItemToSpace()
+        {
+            if (solver == null) return false;
+
+            FurnitureMetadata meta;
+            Vector3 targetPos;
+            Quaternion rot;
+            int ignoreId;
+            ARPlane refPlane;
+
+            if (m_SelectedPlacedObject != null && m_SelectedPlacedMeta != null)
+            {
+                meta = m_SelectedPlacedMeta;
+                targetPos = m_SelectedPlacedObject.transform.position;
+                rot = m_SelectedPlacedObject.transform.rotation;
+                ignoreId = m_SelectedPlacedObject.GetInstanceID();
+                refPlane = null;
+            }
+            else if (m_HasValidPreviewTarget && m_PreviewObject != null && m_PreviewMeta != null)
+            {
+                meta = m_PreviewMeta;
+                targetPos = m_PreviewObject.transform.position;
+                rot = m_PreviewObject.transform.rotation;
+                ignoreId = -1;
+                refPlane = m_LastHitPlane;
+            }
+            else
+            {
+                ShowTransientMessage("Hãy hướng camera vào mặt sàn trước khi bấm Khớp khe");
+                return false;
+            }
+
+            float hostY = ResolveFloorElevationY(targetPos.y);
+            string surfaceType = RoomPlaneTracker.GetSurfaceTypeName(refPlane);
+            IReadOnlyList<Vector2> boundaryPoly = ResolveActiveBoundary(refPlane);
+
+            Func<WorldOBB, bool> combinedRealCheck = obb =>
+            {
+                if (!CheckFeaturePointClearance(obb)) return false;
+                if (roomModel != null && !roomModel.CheckDepthObstacleClearance(obb, arCamera, occlusionManager, out _, cameraGeometry))
+                    return false;
+                return true;
+            };
+
+            bool ok = solver.FindMaxValidScale(
+                targetPos, rot, meta, hostY, surfaceType, boundaryPoly, m_AllObstacleOBBs,
+                MinScale, MaxScale, out float bestScale, out PlacementEvaluation fitEval,
+                ignoreInstanceId: ignoreId, realEnvClearCheck: combinedRealCheck);
+
+            if (!ok)
+            {
+                ShowTransientMessage($"Khe quá hẹp (nhỏ hơn {Mathf.RoundToInt(MinScale * 100f)}% kích thước gốc)");
+                return false;
+            }
+
+            if (m_SelectedPlacedObject != null)
+            {
+                m_SelectedPlacedObject.transform.localScale = Vector3.one * bestScale;
+                m_LastValidSelectedScale = bestScale;
+                m_LastEval = fitEval;
+                InvalidateSolverCache();
+            }
+            else
+            {
+                m_PreviewScale = bestScale;
+                m_PreviewObject.transform.localScale = Vector3.one * bestScale;
+                m_LastEval = fitEval;
+                InvalidateSolverCache();
+            }
+
+            Vector3 fullDims = meta.halfExtents * 2f;
+            Vector3 fitDims = fullDims * bestScale;
+            int pct = Mathf.RoundToInt(bestScale * 100f);
+            if (pct >= 99)
+            {
+                ShowTransientMessage($"Đã đặt vừa nguyên bản 1:1 ({fitDims.x:F2}x{fitDims.y:F2}x{fitDims.z:F2}m)");
+            }
+            else
+            {
+                int savedCm = Mathf.RoundToInt((fullDims.x - fitDims.x) * 100f);
+                ShowTransientMessage($"Khớp khe {pct}%: {fitDims.x:F2}x{fitDims.y:F2}x{fitDims.z:F2}m (gọn hơn {savedCm}cm)");
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Y4: Luu toan bo cac mon noi that da dat (kem vi tri, goc xoay, ty le) vao slot JSON.
+        /// </summary>
+        public bool SaveLayoutToSlot(int slotIndex)
+        {
+            var layout = new SavedRoomLayout { slotName = $"Phương án {slotIndex}" };
+            for (int i = 0; i < m_PlacedObjects.Count; i++)
+            {
+                GameObject go = m_PlacedObjects[i];
+                if (go == null) continue;
+                FurnitureMetadata meta = go.GetComponent<FurnitureMetadata>();
+                if (meta == null) continue;
+
+                Vector3 p = go.transform.position;
+                layout.items.Add(new SavedFurnitureItem
+                {
+                    itemId = meta.itemId,
+                    px = p.x,
+                    py = p.y,
+                    pz = p.z,
+                    yawDeg = go.transform.eulerAngles.y,
+                    uniformScale = ClampScale(go.transform.localScale.x, MinScale)
+                });
+            }
+
+            bool saved = RoomLayoutStorage.SaveSlot(slotIndex, layout);
+            ShowTransientMessage(saved
+                ? $"Đã lưu Phương án {slotIndex} ({layout.items.Count} món)"
+                : $"Lỗi khi lưu Phương án {slotIndex}");
+            return saved;
+        }
+
+        /// <summary>
+        /// Y4: Tai lai toan bo phuong an bo tri phong tu slot JSON.
+        /// </summary>
+        public bool LoadLayoutFromSlot(int slotIndex)
+        {
+            SavedRoomLayout layout = RoomLayoutStorage.LoadSlot(slotIndex);
+            if (layout == null || layout.items == null || layout.items.Count == 0)
+            {
+                ShowTransientMessage($"Chưa có dữ liệu ở Phương án {slotIndex}");
+                return false;
+            }
+
+            ClearAllPlaced();
+            int prevCatIdx = m_SelectedCatalogIndex;
+            float floorY = ResolveFloorElevationY(0f);
+            int restored = 0;
+
+            for (int i = 0; i < layout.items.Count; i++)
+            {
+                SavedFurnitureItem rec = layout.items[i];
+                int prefabIdx = FindCatalogIndexById(rec.itemId);
+                if (prefabIdx < 0) continue;
+
+                m_SelectedCatalogIndex = prefabIdx;
+                float y = HasFloorDetected ? floorY : rec.py;
+                Vector3 pos = new Vector3(rec.px, y, rec.pz);
+                Quaternion rot = Quaternion.Euler(0f, rec.yawDeg, 0f);
+                float sc = ClampScale(rec.uniformScale, MinScale);
+
+                GameObject placed = InstantiateCurrentFurniture(pos, rot, sc, isPreview: false);
+                AttachARAnchor(placed, planeTracker != null ? planeTracker.PrimaryFloorPlane : null, new Pose(pos, rot));
+                m_PlacedObjects.Add(placed);
+                restored++;
+            }
+
+            m_SelectedCatalogIndex = prevCatIdx;
+            RebuildPreviewObject();
+            RebuildPlacedOBBList();
+            InvalidateSolverCache();
+            ShowTransientMessage($"Đã nạp Phương án {slotIndex} ({restored} món)");
+            return restored > 0;
+        }
+
+        public bool HasSavedLayoutSlot(int slotIndex) => RoomLayoutStorage.HasSavedSlot(slotIndex);
 
         public void ToggleAngleSnap()
         {
@@ -313,7 +559,6 @@ namespace ARFurniture.Placement
             InvalidateSolverCache();
         }
 
-        // Tuong thich nguoc ten ham cu
         public void RotatePreview(float deltaDegrees) => RotateActiveItem(deltaDegrees);
 
         public void DeselectPlacedItem()
@@ -399,15 +644,12 @@ namespace ARFurniture.Placement
             InvalidateSolverCache();
         }
 
-        /// <summary>
-        /// Tra ve thong bao huong dan quet co dau tieng Viet theo ARSession.state va notTrackingReason.
-        /// </summary>
         public static string GetTrackingGuidanceText()
         {
             switch (ARSession.state)
             {
                 case ARSessionState.Unsupported:
-                    return "Thiết bị không hỗ trợ ARCore";
+                    return "Thiết bị không hỗ trợ ARCore / ARKit";
                 case ARSessionState.NeedsInstall:
                 case ARSessionState.Installing:
                     return "Cần cài Google Play Services for AR";
@@ -437,11 +679,33 @@ namespace ARFurniture.Placement
             }
         }
 
-        /// <summary>
-        /// Raycast chi uu tien mat phang SAN THUC TE (do cao thap nhat).
-        /// Neu tia cham vao mat ban/giuong that cao hon san, tu dong chieu tia len mat phang san toan hoc
-        /// tai cao do FloorY de do ao luon nam duoi san va bao do va cham vao do that.
-        /// </summary>
+        private void ShowTransientMessage(string msg, float durationSeconds = 4.0f)
+        {
+            m_TransientStatusMessage = msg;
+            m_TransientMessageUntilTime = Time.realtimeSinceStartup + durationSeconds;
+        }
+
+        private int FindCatalogIndexById(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return -1;
+            for (int i = 0; i < furniturePrefabs.Count; i++)
+            {
+                if (furniturePrefabs[i] == null) continue;
+                var m = furniturePrefabs[i].GetComponent<FurnitureMetadata>();
+                if (m != null && string.Equals(m.itemId, itemId, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            if (m_Catalog != null && m_Catalog.items != null)
+            {
+                for (int i = 0; i < m_Catalog.items.Count; i++)
+                {
+                    if (string.Equals(m_Catalog.items[i].id, itemId, StringComparison.OrdinalIgnoreCase))
+                        return i;
+                }
+            }
+            return -1;
+        }
+
         private bool TryRaycastRealFloor(Vector2 screenPos, out Vector3 floorPos, out ARPlane floorPlane)
         {
             floorPos = Vector3.zero;
@@ -468,8 +732,6 @@ namespace ARFurniture.Placement
                 }
             }
 
-            // Du phong hinh hoc: khi nguoi dung lia tam camera qua mat ban/giuong that,
-            // giao tia voi mat phang san ngang tai cao do FloorY (khong cho do ao nhay len mat ban/giuong!)
             bool hasKnownFloor = (planeTracker != null && planeTracker.HasFloorPlane)
                 || (roomModel != null && roomModel.IsRoomClosed);
             if (hasKnownFloor && arCamera != null)
@@ -568,27 +830,78 @@ namespace ARFurniture.Placement
 
         private void HandlePlacementTouchInput()
         {
-            // Xoay 2 ngon tay quanh truc Y bang atan2
+            // Cu chi 2 ngon: tu dong tach y dinh giua Chum/Tach chinh co [1/3..1:1] va Xoay quanh truc Y
             if (Input.touchCount == 2)
             {
                 Touch t0 = Input.GetTouch(0);
                 Touch t1 = Input.GetTouch(1);
+
+                if (IsTouchInHudArea(t0.position) || IsTouchInHudArea(t1.position))
+                    return;
+
+                float currDist = Vector2.Distance(t0.position, t1.position);
+
+                if (!m_TwoFingerActive || t0.phase == TouchPhase.Began || t1.phase == TouchPhase.Began)
+                {
+                    m_TwoFingerActive = true;
+                    m_TwoFingerMode = TwoFingerGestureMode.Undecided;
+                    m_TwoFingerStartDist = Mathf.Max(20f, currDist);
+                    m_TwoFingerStartScale = ActiveScale;
+                    m_TwoFingerAccumAngleDeg = 0f;
+                    m_IsDraggingSelected = false;
+                    return;
+                }
+
                 Vector2 prev0 = t0.position - t0.deltaPosition;
                 Vector2 prev1 = t1.position - t1.deltaPosition;
                 float prevAngle = Mathf.Atan2(prev1.y - prev0.y, prev1.x - prev0.x) * Mathf.Rad2Deg;
                 float currAngle = Mathf.Atan2(t1.position.y - t0.position.y, t1.position.x - t0.position.x) * Mathf.Rad2Deg;
-                float delta = Mathf.DeltaAngle(prevAngle, currAngle);
+                float deltaAngle = Mathf.DeltaAngle(prevAngle, currAngle);
+                m_TwoFingerAccumAngleDeg += deltaAngle;
 
-                if (m_SelectedPlacedObject != null)
+                if (m_TwoFingerMode == TwoFingerGestureMode.Undecided)
                 {
-                    float nextYaw = Mathf.Repeat(m_SelectedPlacedObject.transform.eulerAngles.y - delta, 360f);
-                    ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, Quaternion.Euler(0f, nextYaw, 0f), forceSolve: false);
+                    float distRatio = Mathf.Abs(currDist - m_TwoFingerStartDist) / Mathf.Max(20f, m_TwoFingerStartDist);
+                    m_TwoFingerMode = ClassifyTwoFingerGesture(distRatio, Mathf.Abs(m_TwoFingerAccumAngleDeg));
                 }
-                else
+
+                if (m_TwoFingerMode == TwoFingerGestureMode.PinchScale)
                 {
-                    m_PreviewYawDeg = Mathf.Repeat(m_PreviewYawDeg - delta, 360f);
+                    float scaleFactor = currDist / Mathf.Max(20f, m_TwoFingerStartDist);
+                    float nextScale = ClampScale(m_TwoFingerStartScale * scaleFactor, MinScale);
+                    SetActiveScale(nextScale, allowInvalidWhileInteracting: true);
+                }
+                else if (m_TwoFingerMode == TwoFingerGestureMode.RotateYaw)
+                {
+                    if (m_SelectedPlacedObject != null)
+                    {
+                        float nextYaw = Mathf.Repeat(m_SelectedPlacedObject.transform.eulerAngles.y - deltaAngle, 360f);
+                        ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, Quaternion.Euler(0f, nextYaw, 0f), forceSolve: false);
+                    }
+                    else
+                    {
+                        m_PreviewYawDeg = Mathf.Repeat(m_PreviewYawDeg - deltaAngle, 360f);
+                    }
                 }
                 return;
+            }
+
+            // Vua ket thuc cu chi 2 ngon -> chot kiem tra rang buoc cung cho mon dang chon
+            if (m_TwoFingerActive)
+            {
+                m_TwoFingerActive = false;
+                m_TwoFingerMode = TwoFingerGestureMode.Undecided;
+                if (m_SelectedPlacedObject != null)
+                {
+                    ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, m_SelectedPlacedObject.transform.rotation, forceSolve: true);
+                    if (modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid)
+                    {
+                        m_SelectedPlacedObject.transform.localScale = Vector3.one * m_LastValidSelectedScale;
+                        m_SelectedPlacedObject.transform.SetPositionAndRotation(m_LastValidSelectedPos, m_LastValidSelectedRot);
+                        InvalidateSolverCache();
+                        ApplyMoveToSelectedPlaced(m_LastValidSelectedPos, m_LastValidSelectedRot, forceSolve: true);
+                    }
+                }
             }
 
             if (Input.touchCount != 1)
@@ -605,7 +918,6 @@ namespace ARFurniture.Placement
 
             if (touch.phase == TouchPhase.Began)
             {
-                // Thu chon mon noi that da dat bang Physics.Raycast
                 if (arCamera != null && Physics.Raycast(arCamera.ScreenPointToRay(touch.position), out RaycastHit physHit, 20f))
                 {
                     GameObject hitRoot = FindPlacedRoot(physHit.collider.transform);
@@ -616,11 +928,8 @@ namespace ARFurniture.Placement
                     }
                 }
 
-                // Cham ra ngoai vat dang chon -> bo chon de quay lai preview dat mon moi
                 if (m_SelectedPlacedObject != null)
-                {
                     DeselectPlacedItem();
-                }
             }
             else if (touch.phase == TouchPhase.Moved && m_SelectedPlacedObject != null && m_IsDraggingSelected)
             {
@@ -648,7 +957,7 @@ namespace ARFurniture.Placement
             m_SelectedPlacedMeta = hitRoot.GetComponent<FurnitureMetadata>();
             m_LastValidSelectedPos = hitRoot.transform.position;
             m_LastValidSelectedRot = hitRoot.transform.rotation;
-            m_LastValidSelectedScale = Mathf.Clamp(hitRoot.transform.localScale.x, MinScale, MaxScale);
+            m_LastValidSelectedScale = ClampScale(hitRoot.transform.localScale.x, MinScale);
             m_IsDraggingSelected = true;
 
             if (TryRaycastRealFloor(screenPos, out Vector3 h0, out _))
@@ -662,7 +971,7 @@ namespace ARFurniture.Placement
             if (m_SelectedPlacedObject == null || m_SelectedPlacedMeta == null || solver == null) return;
 
             float hostY = ResolveFloorElevationY(targetPos.y);
-            float scale = Mathf.Clamp(m_SelectedPlacedObject.transform.localScale.x, MinScale, MaxScale);
+            float scale = ClampScale(m_SelectedPlacedObject.transform.localScale.x, MinScale);
             IReadOnlyList<Vector2> boundaryPoly = ResolveActiveBoundary(null);
             int id = m_SelectedPlacedObject.GetInstanceID();
 
@@ -679,7 +988,7 @@ namespace ARFurniture.Placement
                 Vector3 basePos = new Vector3(targetPos.x, hostY, targetPos.z);
                 WorldOBB testObb = OBBTransformHelper.FromPoseScaled(
                     basePos, targetRot, m_SelectedPlacedMeta.localCenter, m_SelectedPlacedMeta.halfExtents, scale);
-                bool depthClear = roomModel == null || roomModel.CheckDepthObstacleClearance(testObb, arCamera, occlusionManager, out _);
+                bool depthClear = roomModel == null || roomModel.CheckDepthObstacleClearance(testObb, arCamera, occlusionManager, out _, cameraGeometry);
 
                 m_LastEval = solver.EvaluatePlacement(
                     modeSwitcher.CurrentMode,
@@ -695,13 +1004,12 @@ namespace ARFurniture.Placement
                     uniformScale: scale,
                     realEnvClearCheck: m_FeaturePointClearCheck);
 
-                // Kiem chung lai Depth API neu Mode C da tu dich sang vi tri moi
                 if (m_LastEval.IsValid && m_LastEval.WasAutoSnapped && roomModel != null)
                 {
                     WorldOBB snappedObb = OBBTransformHelper.FromPoseScaled(
                         m_LastEval.SuggestedPosition, m_LastEval.FinalRotation,
                         m_SelectedPlacedMeta.localCenter, m_SelectedPlacedMeta.halfExtents, scale);
-                    if (!roomModel.CheckDepthObstacleClearance(snappedObb, arCamera, occlusionManager, out _))
+                    if (!roomModel.CheckDepthObstacleClearance(snappedObb, arCamera, occlusionManager, out _, cameraGeometry))
                     {
                         m_LastEval.IsValid = false;
                         m_LastEval.HasCollision = true;
@@ -738,6 +1046,11 @@ namespace ARFurniture.Placement
                 ? invalidBoxColor
                 : selectedBoxColor;
             DrawOBBWireframe(obb, col);
+            if (dimensionGizmo != null)
+            {
+                if (m_ShowDimensionGizmo) dimensionGizmo.UpdateForOBB(obb);
+                else dimensionGizmo.Hide();
+            }
         }
 
 #if UNITY_EDITOR
@@ -749,6 +1062,7 @@ namespace ARFurniture.Placement
             if (Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus)) AdjustActiveScale(0.10f);
             if (Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus)) AdjustActiveScale(-0.10f);
             if (Input.GetKeyDown(KeyCode.R)) ResetActiveScaleTo1To1();
+            if (Input.GetKeyDown(KeyCode.F)) AutoFitActiveItemToSpace();
             if (Input.GetKeyDown(KeyCode.Space)) ConfirmCurrentPlacement();
             if (Input.GetKeyDown(KeyCode.Delete) || Input.GetKeyDown(KeyCode.Backspace))
             {
@@ -813,6 +1127,7 @@ namespace ARFurniture.Placement
             {
                 m_HasValidPreviewTarget = false;
                 SetPreviewVisible(false);
+                if (dimensionGizmo != null) dimensionGizmo.Hide();
                 return;
             }
 
@@ -836,7 +1151,7 @@ namespace ARFurniture.Placement
             {
                 WorldOBB testObb = OBBTransformHelper.FromPoseScaled(
                     floorAnchorPos, rot, m_PreviewMeta.localCenter, m_PreviewMeta.halfExtents, m_PreviewScale);
-                bool depthClear = roomModel == null || roomModel.CheckDepthObstacleClearance(testObb, arCamera, occlusionManager, out _);
+                bool depthClear = roomModel == null || roomModel.CheckDepthObstacleClearance(testObb, arCamera, occlusionManager, out _, cameraGeometry);
 
                 m_LastEval = solver.EvaluatePlacement(
                     modeSwitcher.CurrentMode,
@@ -852,13 +1167,12 @@ namespace ARFurniture.Placement
                     uniformScale: m_PreviewScale,
                     realEnvClearCheck: m_FeaturePointClearCheck);
 
-                // Xac thuc lai Depth API tai vi tri de xuat moi neu Mode C da tu dich vi tri
                 if (m_LastEval.IsValid && m_LastEval.WasAutoSnapped && roomModel != null)
                 {
                     WorldOBB snappedObb = OBBTransformHelper.FromPoseScaled(
                         m_LastEval.SuggestedPosition, m_LastEval.FinalRotation,
                         m_PreviewMeta.localCenter, m_PreviewMeta.halfExtents, m_PreviewScale);
-                    if (!roomModel.CheckDepthObstacleClearance(snappedObb, arCamera, occlusionManager, out _))
+                    if (!roomModel.CheckDepthObstacleClearance(snappedObb, arCamera, occlusionManager, out _, cameraGeometry))
                     {
                         m_LastEval.IsValid = false;
                         m_LastEval.HasCollision = true;
@@ -888,6 +1202,11 @@ namespace ARFurniture.Placement
                 ? validBoxColor
                 : (!m_LastEval.IsValid ? invalidBoxColor : (m_LastEval.WasAutoSnapped ? snappedBoxColor : validBoxColor));
             DrawOBBWireframe(previewObb, boxCol);
+            if (dimensionGizmo != null)
+            {
+                if (m_ShowDimensionGizmo) dimensionGizmo.UpdateForOBB(previewObb);
+                else dimensionGizmo.Hide();
+            }
         }
 
         private IReadOnlyList<Vector2> ResolveActiveBoundary(ARPlane hitPlane)
@@ -934,7 +1253,6 @@ namespace ARFurniture.Placement
         {
             m_AllObstacleOBBs.Clear();
 
-            // 1. Cac mon noi that ao da dat trong phong
             for (int i = 0; i < m_PlacedObjects.Count; i++)
             {
                 GameObject go = m_PlacedObjects[i];
@@ -955,7 +1273,6 @@ namespace ARFurniture.Placement
                 });
             }
 
-            // 2. Cac vung cam / lan di 0.9m ve thu cong trong Phong S
             if (roomModel != null && roomModel.StaticObstacles != null)
             {
                 var statics = roomModel.StaticObstacles;
@@ -963,7 +1280,6 @@ namespace ARFurniture.Placement
                     m_AllObstacleOBBs.Add(statics[i]);
             }
 
-            // 3. Cac do vat thuc te (ban/giuong/ghe) duoc tu dong phat hien tu mat phang cao hon san
             if (planeTracker != null && planeTracker.AutoRealObstacles != null)
             {
                 var autoReal = planeTracker.AutoRealObstacles;
@@ -986,7 +1302,7 @@ namespace ARFurniture.Placement
 
         private GameObject InstantiateCurrentFurniture(Vector3 pos, Quaternion rot, float uniformScale, bool isPreview)
         {
-            float s = Mathf.Clamp(uniformScale, MinScale, MaxScale);
+            float s = ClampScale(uniformScale, MinScale);
 
             if (furniturePrefabs.Count > 0 && m_SelectedCatalogIndex < furniturePrefabs.Count && furniturePrefabs[m_SelectedCatalogIndex] != null)
             {

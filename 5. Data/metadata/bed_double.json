@@ -1,0 +1,63 @@
+{
+  "id": "bed_double",
+  "name": "Giường ngủ",
+  "category": "bed",
+  "polyhaven_id": "GothicBed_01",
+  "source_url": "https://polyhaven.com/a/GothicBed_01",
+  "license": "CC0 1.0 Universal (Public Domain)",
+  "model_glb": "processed_models/bed_double.glb",
+  "model_obj": "processed_models/bed_double.obj",
+  "lods": {
+    "lod0_obj": "processed_models/bed_double_lod0.obj",
+    "lod1_obj": "processed_models/bed_double.obj",
+    "lod2_obj": "processed_models/bed_double_lod2.obj",
+    "lod0_triangles": 18745,
+    "lod1_triangles": 16195,
+    "lod2_triangles": 13668
+  },
+  "textures": {
+    "diffuse": "textures/bed_double_diff.jpg",
+    "normal": "textures/bed_double_nor.jpg"
+  },
+  "real_dimensions_m": {
+    "w": 1.5377,
+    "h": 1.5795,
+    "l": 2.1
+  },
+  "obb_local": {
+    "center": [
+      0.0,
+      0.7897,
+      0.0
+    ],
+    "half_extents": [
+      0.7688,
+      0.7897,
+      1.05
+    ]
+  },
+  "allowed_support_types": [
+    "HorizontalUp"
+  ],
+  "is_support_surface": false,
+  "against_wall": true,
+  "mass_kg": 182.76,
+  "clearance_m": {
+    "front": 0.75,
+    "back": 0.02,
+    "left": 0.55,
+    "right": 0.55
+  },
+  "clearance_front_m": 0.75,
+  "mesh_stats": {
+    "raw_triangles": 18745,
+    "decimated_triangles": 16195,
+    "lod2_triangles": 13668,
+    "reduction_percent": 13.6,
+    "sqrt_delta_max_mm": 1.782,
+    "e_dim_mm": 0.527,
+    "glb_size_kb": 700.9,
+    "qem_time_ms": 3221.08,
+    "max_quadric_error": 3.177e-06
+  }
+}

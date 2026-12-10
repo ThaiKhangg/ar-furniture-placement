@@ -309,7 +309,8 @@ namespace ARFurniture.Tracking
             in WorldOBB obb,
             Camera arCamera,
             AROcclusionManager occlusionManager,
-            out int clearVotes)
+            out int clearVotes,
+            ARCameraGeometryInfo cameraGeo = null)
         {
             clearVotes = 18;
             if (arCamera == null || occlusionManager == null)
@@ -357,8 +358,14 @@ namespace ARFurniture.Tracking
                             }
 
                             visibleSamples++;
-                            int dx = Mathf.Clamp(Mathf.RoundToInt(vp.x * (depthImage.width - 1)), 0, depthImage.width - 1);
-                            int dy = Mathf.Clamp(Mathf.RoundToInt((1f - vp.y) * (depthImage.height - 1)), 0, depthImage.height - 1);
+                            Matrix4x4 dispMat = cameraGeo != null ? cameraGeo.DisplayMatrix : Matrix4x4.identity;
+                            bool hasDisp = cameraGeo != null && cameraGeo.HasDisplayMatrix;
+                            if (!ARCameraGeometryInfo.ViewportToDepthPixel(
+                                new Vector2(vp.x, vp.y), dispMat, hasDisp, depthImage.width, depthImage.height, out int dx, out int dy))
+                            {
+                                clearCount++;
+                                continue;
+                            }
                             float realDepth = SampleDepthPixelMeters(depthImage, dx, dy);
 
                             // Neu vat the that nam phia truoc diem noi tai cua OBB > 8cm -> nghi ngo va cham vat that

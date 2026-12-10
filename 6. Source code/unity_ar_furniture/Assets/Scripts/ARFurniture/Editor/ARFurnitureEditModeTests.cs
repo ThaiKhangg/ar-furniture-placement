@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.XR.ARSubsystems;
 using ARFurniture.Data;
 using ARFurniture.Experiment;
 using ARFurniture.Geometry;
@@ -262,10 +263,11 @@ namespace ARFurniture.Editor
                 chairMeta.againstWall = false;
                 chairMeta.allowedSupportTypes = new[] { "HorizontalUp" };
 
-                // Khoa tran ty le toi da dung 1:1 (100%), chi cho thu nho trong [50%, 100%]
+                // Khoa tran ty le toi da dung 1:1 (100%), chi cho thu nho trong [1/3, 100%]
                 Assert.AreEqual(1.0f, FurniturePlacementController.MaxScale, 1e-4f);
+                Assert.AreEqual(1f / 3f, FurniturePlacementController.DefaultMinScale, 1e-4f);
                 Assert.AreEqual(1.0f, FurniturePlacementController.ClampScale(1.40f), 1e-4f, "Khong duoc phong to vuot qua ty le thuc 1:1");
-                Assert.AreEqual(0.5f, FurniturePlacementController.ClampScale(0.20f), 1e-4f);
+                Assert.AreEqual(1f / 3f, FurniturePlacementController.ClampScale(0.15f), 1e-4f);
 
                 // Day cua OBB sau khi thu nho 0.6x phai van nam sat san y=0
                 WorldOBB scaled = OBBTransformHelper.FromPoseScaled(
@@ -326,6 +328,104 @@ namespace ARFurniture.Editor
             }
         }
 
+        [Test]
+        public void CameraGeometry_OffAxisProjection_AndViewportDepthMapping_Accurate()
+        {
+            // Ma tran noi tai K: fx=fy=1000px, cx=560, cy=360 tren anh 1280x720 (lech tam quang hoc)
+            Matrix4x4 p = ARCameraGeometryInfo.BuildOffAxisProjectionMatrix(1000f, 1000f, 560f, 360f, 1280f, 720f, 0.1f, 20f);
+            Assert.AreEqual(2000f / 1280f, p.m00, 1e-4f);
+            Assert.AreEqual(2000f / 720f, p.m11, 1e-4f);
+            Assert.AreEqual(1f - (1120f / 1280f), p.m02, 1e-4f);
+            Assert.AreEqual(0f, p.m12, 1e-4f);
+            Assert.AreEqual(-1f, p.m32, 1e-4f);
+
+            // Chieu rong anh chieu phoi canh: sofa rong 2.0m dat cach 4.0m voi fx=1000px -> 500px
+            float wPx = ARCameraGeometryInfo.EstimateProjectedPixelWidth(1000f, 2.0f, 4.0f);
+            Assert.AreEqual(500f, wPx, 1e-3f);
+
+            // Kiem tra doi chieu UV man hinh -> pixel do sau voi ma tran dong nhat
+            bool ok = ARCameraGeometryInfo.ViewportToDepthPixel(
+                new Vector2(0.5f, 0.5f), Matrix4x4.identity, true, 160, 120, out int px, out int py);
+            Assert.IsTrue(ok);
+            Assert.AreEqual(80, px);
+            Assert.AreEqual(60, py);
+        }
+
+        [Test]
+        public void AutoFitBinarySearch_AndTwoFingerGestureDisambiguation_Accurate()
+        {
+            // 1. Kiem tra bo tach y dinh cu chi 2 ngon (Pinch-to-Scale vs Xoay)
+            Assert.AreEqual(TwoFingerGestureMode.Undecided, FurniturePlacementController.ClassifyTwoFingerGesture(0.02f, 2.5f));
+            Assert.AreEqual(TwoFingerGestureMode.PinchScale, FurniturePlacementController.ClassifyTwoFingerGesture(0.11f, 2.0f));
+            Assert.AreEqual(TwoFingerGestureMode.RotateYaw, FurniturePlacementController.ClassifyTwoFingerGesture(0.02f, 9.5f));
+
+            // 2. Kiem tra Thuat toan 3.6 (FindMaxValidScale): khe rong 1.60m giua 2 vat can tai x=-1.10 va x=+1.10 (moi vat nua rong 0.30m -> mep trong -0.80 va +0.80)
+            GameObject go = new GameObject("TestAutoFit");
+            try
+            {
+                ConstraintPlacementSolver solver = go.AddComponent<ConstraintPlacementSolver>();
+                FurnitureMetadata sofaMeta = go.AddComponent<FurnitureMetadata>();
+                sofaMeta.itemId = "sofa_3seat";
+                sofaMeta.localCenter = new Vector3(0f, 0.44f, 0f);
+                sofaMeta.halfExtents = new Vector3(1.075f, 0.44f, 0.365f); // Rong 2.15m o 1:1
+                sofaMeta.allowedSupportTypes = new[] { "HorizontalUp" };
+
+                var obs = new List<PlacedItemOBB>
+                {
+                    new PlacedItemOBB
+                    {
+                        InstanceId = 1,
+                        Obb = OBBTransformHelper.FromPose(new Vector3(-1.10f, 0f, 0f), Quaternion.identity, new Vector3(0f, 0.5f, 0f), new Vector3(0.30f, 0.5f, 0.50f)),
+                        IsRealObstacle = true
+                    },
+                    new PlacedItemOBB
+                    {
+                        InstanceId = 2,
+                        Obb = OBBTransformHelper.FromPose(new Vector3( 1.10f, 0f, 0f), Quaternion.identity, new Vector3(0f, 0.5f, 0f), new Vector3(0.30f, 0.5f, 0.50f)),
+                        IsRealObstacle = true
+                    }
+                };
+
+                bool fitted = solver.FindMaxValidScale(
+                    Vector3.zero, Quaternion.identity, sofaMeta, 0f, "HorizontalUp", RectRoom4x5, obs,
+                    FurniturePlacementController.DefaultMinScale, FurniturePlacementController.MaxScale,
+                    out float bestScale, out PlacementEvaluation fitEval);
+
+                Assert.IsTrue(fitted, "Phai tim duoc ty le vua khe rong 1.60m cho sofa 2.15m");
+                Assert.IsTrue(fitEval.IsValid);
+                // Ty le ly thuyet toi da = 1.60 / 2.15 = 0.744 -> bestScale phai nam trong [0.71, 0.745]
+                Assert.GreaterOrEqual(bestScale, 0.71f);
+                Assert.LessOrEqual(bestScale, 0.745f);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void RoomLayoutStorage_JsonRoundTrip_AndARKitClassification_Accurate()
+        {
+            var layout = new SavedRoomLayout { slotName = "Phuong an 1" };
+            layout.items.Add(new SavedFurnitureItem { itemId = "sofa_3seat", px = 0.5f, py = 0f, pz = -1.2f, yawDeg = 90f, uniformScale = 0.80f });
+            layout.items.Add(new SavedFurnitureItem { itemId = "bed_double", px = -1.1f, py = 0f, pz = 0.8f, yawDeg = 180f, uniformScale = 1.00f });
+
+            string json = RoomLayoutStorage.SerializeLayout(layout);
+            SavedRoomLayout loaded = RoomLayoutStorage.DeserializeLayout(json);
+            Assert.IsNotNull(loaded);
+            Assert.AreEqual(2, loaded.items.Count);
+            Assert.AreEqual("sofa_3seat", loaded.items[0].itemId);
+            Assert.AreEqual(0.80f, loaded.items[0].uniformScale, 1e-4f);
+            Assert.AreEqual("bed_double", loaded.items[1].itemId);
+            Assert.AreEqual(180f, loaded.items[1].yawDeg, 1e-3f);
+
+            // Kiem tra phan loai mat phang ngu nghia ARKit (iOS)
+            Assert.IsTrue(RoomPlaneTracker.IsClassifiedRealFurniture(PlaneClassifications.Table));
+            Assert.IsTrue(RoomPlaneTracker.IsClassifiedRealFurniture(PlaneClassifications.Couch));
+            Assert.IsTrue(RoomPlaneTracker.IsClassifiedRealFurniture(PlaneClassifications.Seat));
+            Assert.IsFalse(RoomPlaneTracker.IsClassifiedRealFurniture(PlaneClassifications.Floor));
+        }
+
         [MenuItem("AR Furniture/4. Run C# EditMode Self-Tests")]
         public static void RunEditModeSelfTestsBatch()
         {
@@ -340,6 +440,9 @@ namespace ARFurniture.Editor
                 (nameof(MetricsLogger_HarmonicMeanFPS_And1PercentLow_Accurate), suite.MetricsLogger_HarmonicMeanFPS_And1PercentLow_Accurate),
                 (nameof(RoomPlaneTracker_FloorVsElevatedRealObstacle_AndFeatureCloud_Accurate), suite.RoomPlaneTracker_FloorVsElevatedRealObstacle_AndFeatureCloud_Accurate),
                 (nameof(ScaledOBB_AndSolver_RespectsScaleFactor_AndRealEnvCallback), suite.ScaledOBB_AndSolver_RespectsScaleFactor_AndRealEnvCallback),
+                (nameof(CameraGeometry_OffAxisProjection_AndViewportDepthMapping_Accurate), suite.CameraGeometry_OffAxisProjection_AndViewportDepthMapping_Accurate),
+                (nameof(AutoFitBinarySearch_AndTwoFingerGestureDisambiguation_Accurate), suite.AutoFitBinarySearch_AndTwoFingerGestureDisambiguation_Accurate),
+                (nameof(RoomLayoutStorage_JsonRoundTrip_AndARKitClassification_Accurate), suite.RoomLayoutStorage_JsonRoundTrip_AndARKitClassification_Accurate),
             };
 
             int passed = 0;
