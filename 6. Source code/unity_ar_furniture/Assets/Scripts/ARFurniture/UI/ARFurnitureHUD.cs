@@ -32,6 +32,7 @@ namespace ARFurniture.UI
         private Font m_RegularFont;
         private Font m_BoldFont;
         private readonly List<Texture2D> m_CreatedTextures = new List<Texture2D>();
+        private readonly List<Vector3> m_CatalogDimsScratch = new List<Vector3>();
 
         private GUIStyle m_CardStyle;
         private GUIStyle m_DockStyle;
@@ -177,10 +178,22 @@ namespace ARFurniture.UI
             float row2Y = row1Y + btnH + gap;
             float row3Y = row2Y + btnH + gap;
 
+            bool showRulerFitPanel = modeSwitcher != null
+                && modeSwitcher.CurrentTool == InteractionTool.ARRuler
+                && arRuler != null
+                && arRuler.HasMeasurement
+                && placementController != null;
+
+            float rulerPanelH = 0f;
+            if (showRulerFitPanel)
+            {
+                rulerPanelH = DrawRulerFitRecommendationPanel(usableX, usableW, dockTopY - gap, btnH, gap);
+            }
+
             if (placementController != null)
             {
                 placementController.HudTopBlockedHeightPx = topBlockedBottom + 6f;
-                placementController.HudBottomBlockedHeightPx = (h - dockTopY) + 8f;
+                placementController.HudBottomBlockedHeightPx = (h - dockTopY) + (rulerPanelH > 0f ? rulerPanelH + gap : 0f) + 8f;
                 placementController.BlockWorldInput = m_ShowCatalogDrawer || m_ShowLayoutPanel;
             }
 
@@ -272,7 +285,10 @@ namespace ARFurniture.UI
                 ? arCamera.projectionMatrix.m00 * Screen.width * 0.5f
                 : 800f;
             float projPx = ARCameraGeometryInfo.EstimateProjectedPixelWidth(fxScreen, widthM, dist);
-            string scaleLine = $"Phối cảnh kích thước: z_c={dist:F2}m | w_thực={widthM:F2}m -> w_ảnh~{projPx:F0}px (Shadow Catcher URP)";
+            string lidarTag = (placementController != null && placementController.IsLiDARAvailable)
+                ? $"LiDAR ({placementController.LiDARMeshCount} lưới)"
+                : (placementController != null && placementController.IsDepthApiLive ? "Depth API" : "3 lớp dự phòng");
+            string scaleLine = $"Phối cảnh: z_c={dist:F2}m | w={widthM:F2}m -> ~{projPx:F0}px | Chiều sâu: {lidarTag}";
 
             GUI.Label(
                 new Rect(r.x + 12f, r.y + 8f, r.width - 24f, r.height - 16f),
@@ -290,7 +306,9 @@ namespace ARFurniture.UI
             float solveMs = placementController != null ? placementController.LastEvaluation.SolveTimeMs : 0f;
             int realObs = (placementController != null ? placementController.AutoDetectedRealObstacleCount : 0)
                         + (roomModel != null ? roomModel.StaticObstacleCount : 0);
-            string sensorTag = (placementController != null && placementController.IsDepthApiLive) ? "Depth" : "PC";
+            string sensorTag = (placementController != null && placementController.IsLiDARAvailable)
+                ? $"LiDAR:{placementController.LiDARMeshCount}"
+                : ((placementController != null && placementController.IsDepthApiLive) ? "Depth" : "PC");
 
             float lineH = (topRect.height - 14f) / 3f;
             Rect r1 = new Rect(topRect.x + 12f, topRect.y + 6f, topRect.width - 24f, lineH);
@@ -558,6 +576,104 @@ namespace ARFurniture.UI
                 modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
         }
 
+        private float DrawRulerFitRecommendationPanel(float x, float w, float bottomY, float btnH, float gap)
+        {
+            float spanM = arRuler.HorizontalSpanMeters > 0.05f ? arRuler.HorizontalSpanMeters : arRuler.LastDistanceMeters;
+            if (spanM <= 0.05f) return 0f;
+
+            int activeIdx = placementController.SelectedIndex;
+            string itemId = placementController.GetCatalogItemId(activeIdx);
+            string itemName = placementController.GetCatalogItemDisplayName(activeIdx);
+            Vector3 fullDims = placementController.GetCatalogItemFullDimensions(activeIdx);
+            float minScale = placementController.MinScale;
+
+            SpanFitAssessment fit = ARRulerController.EvaluateFitForSpan(
+                itemId, itemName, fullDims, spanM, minScale, FurniturePlacementController.MaxScale);
+
+            int catCount = placementController.CatalogCount;
+            m_CatalogDimsScratch.Clear();
+            for (int i = 0; i < catCount; i++)
+                m_CatalogDimsScratch.Add(placementController.GetCatalogItemFullDimensions(i));
+            List<int> fitFullList = ARRulerController.FindCatalogIndicesFittingAtFullScale(m_CatalogDimsScratch, spanM);
+
+            float innerPad = 10f;
+            float summaryH = Mathf.Clamp(btnH * 0.92f, 48f, 76f);
+            float applyBtnH = fit.CanFitByScaling ? Mathf.Clamp(btnH * 0.86f, 46f, 72f) : 0f;
+            float suggestLabelH = Mathf.Clamp(btnH * 0.44f, 24f, 38f);
+            float suggestBtnH = fitFullList.Count > 0 ? Mathf.Clamp(btnH * 0.90f, 48f, 74f) : 0f;
+
+            float panelH = innerPad * 2f + summaryH
+                + (applyBtnH > 0f ? gap + applyBtnH : 0f)
+                + gap + suggestLabelH
+                + (suggestBtnH > 0f ? 4f + suggestBtnH : 0f);
+            float panelY = Mathf.Max(Screen.height * 0.22f, bottomY - panelH);
+
+            Rect panelRect = new Rect(x, panelY, w, panelH);
+            GUI.Box(panelRect, GUIContent.none, m_DrawerStyle);
+
+            float curY = panelRect.y + innerPad;
+            float innerW = panelRect.width - innerPad * 2f;
+
+            string summaryTxt;
+            int fitPct = Mathf.RoundToInt(fit.SuggestedScale * 100f);
+            if (fit.FitsAtFullScale)
+            {
+                summaryTxt = $"Đối chiếu khe {spanM:F2}m với {fit.DisplayName} ({fit.ItemFullWidthMeters:F2}m): Vừa nguyên bản 1:1 (dư {fit.MarginOrShortfallCm:F0} cm).";
+            }
+            else if (fit.CanFitByScaling)
+            {
+                Vector3 sd = fit.SuggestedDimsMeters;
+                summaryTxt = $"Khe {spanM:F2}m vs {fit.DisplayName} ({fit.ItemFullWidthMeters:F2}m): Thiếu {Mathf.Abs(fit.MarginOrShortfallCm):F0} cm ở 1:1 -> Gợi ý thu {fitPct}% ({sd.x:F2}x{sd.y:F2}x{sd.z:F2}m).";
+            }
+            else
+            {
+                int minPct = Mathf.RoundToInt(minScale * 100f);
+                summaryTxt = $"Khe {spanM:F2}m nhỏ hơn ngưỡng tối thiểu {minPct}% của {fit.DisplayName} ({fit.SuggestedDimsMeters.x:F2}m). Hãy chọn mẫu gọn hơn bên dưới:";
+            }
+            GUI.Label(new Rect(panelRect.x + innerPad, curY, innerW, summaryH), summaryTxt, m_MetaStyle);
+            curY += summaryH;
+
+            if (applyBtnH > 0f)
+            {
+                curY += gap;
+                string applyTxt = fit.FitsAtFullScale
+                    ? $"Đặt {fit.DisplayName} (1:1) thẳng hàng khe {spanM:F2}m"
+                    : $"Áp dụng {fit.DisplayName} cỡ {fitPct}% ({fit.SuggestedDimsMeters.x:F2}m) & Đặt đồ";
+                if (GUI.Button(new Rect(panelRect.x + innerPad, curY, innerW, applyBtnH), applyTxt, fit.FitsAtFullScale ? m_BtnPrimary : m_BtnAccent))
+                {
+                    placementController.ApplyMeasuredSpanToItem(activeIdx, fit.SuggestedScale, arRuler.SpanAlignYawDeg, spanM);
+                }
+                curY += applyBtnH;
+            }
+
+            curY += gap;
+            string suggestHeader = fitFullList.Count > 0
+                ? $"Mẫu vừa nguyên bản 1:1 với khe {spanM:F2}m (chạm để đặt ngay):"
+                : $"Không có mẫu nào rộng <= {spanM:F2}m ở tỷ lệ nguyên bản 1:1.";
+            GUI.Label(new Rect(panelRect.x + innerPad, curY, innerW, suggestLabelH), suggestHeader, m_DebugTextStyle);
+            curY += suggestLabelH;
+
+            if (suggestBtnH > 0f)
+            {
+                curY += 4f;
+                int showCount = Mathf.Min(4, fitFullList.Count);
+                float cellW = (innerW - gap * (showCount - 1)) / showCount;
+                for (int k = 0; k < showCount; k++)
+                {
+                    int catIdx = fitFullList[k];
+                    string n = placementController.GetCatalogItemDisplayName(catIdx);
+                    float cw = m_CatalogDimsScratch[catIdx].x;
+                    Rect bRect = new Rect(panelRect.x + innerPad + k * (cellW + gap), curY, cellW, suggestBtnH);
+                    if (GUI.Button(bRect, $"{n}\n{cw:F2}m", m_BtnCatalogItem))
+                    {
+                        placementController.ApplyMeasuredSpanToItem(catIdx, FurniturePlacementController.MaxScale, arRuler.SpanAlignYawDeg, spanM);
+                    }
+                }
+            }
+
+            return panelH;
+        }
+
         private void DrawRulerButtons(float x, float w, float row2Y, float row3Y, float btnH, float gap)
         {
             float c2 = (w - gap) / 2f;
@@ -578,10 +694,9 @@ namespace ARFurniture.UI
             {
                 if (arRuler != null && arRuler.HasMeasurement)
                 {
-                    string src = arRuler.LastUsedDepthApi ? "Depth API" : "Raycast";
-                    return $"Đo được: {arRuler.LastDistanceMeters * 100f:F1} cm | Chuẩn: {arRuler.SelectedGroundtruthMeters * 100f:F0} cm | Sai số: {arRuler.LastErrorCm:F1} cm [{src}]";
+                    return $"Đo được: {arRuler.LastDistanceMeters * 100f:F1} cm | Chuẩn: {arRuler.SelectedGroundtruthMeters * 100f:F0} cm | Sai số: {arRuler.LastErrorCm:F1} cm [{arRuler.LastSourceLabel}]";
                 }
-                return "Thước đo AR: Chạm lần lượt 2 điểm trên sàn hoặc cạnh đồ vật để đo";
+                return "Thước đo AR: Chạm lần lượt 2 điểm trên sàn hoặc 2 mép khe trống để đo";
             }
 
             if (modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.RoomSetup)
@@ -611,7 +726,9 @@ namespace ARFurniture.UI
             if (modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.ARRuler)
             {
                 statusColor = new Color(0.55f, 0.88f, 1.0f, 1f);
-                return "Mẹo: Dùng thước cuộn thực tế đối chiếu với mốc Groundtruth để tính sai số";
+                return (arRuler != null && arRuler.HasMeasurement)
+                    ? "Đã đo xong khe trống - Bấm gợi ý bên dưới để tự khớp kích thước hoặc chọn mẫu vừa 1:1"
+                    : "Mẹo: Đo 2 mép khe trống để hệ thống tự gợi ý mẫu vừa 1:1 hoặc thu nhỏ đúng cỡ";
             }
 
             if (modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.RoomSetup)

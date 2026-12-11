@@ -8,6 +8,7 @@ using UnityEngine.XR.ARSubsystems;
 using ARFurniture.Data;
 using ARFurniture.Experiment;
 using ARFurniture.Geometry;
+using ARFurniture.Measurement;
 using ARFurniture.Placement;
 using ARFurniture.Tracking;
 
@@ -426,6 +427,139 @@ namespace ARFurniture.Editor
             Assert.IsFalse(RoomPlaneTracker.IsClassifiedRealFurniture(PlaneClassifications.Floor));
         }
 
+        [Test]
+        public void RulerSpanFitAssessment_AndCatalogFullScaleSuggestions_Accurate()
+        {
+            // 1. Kiem tra tinh goc xoay thang hang doan do A -> B (truc +X cua mon do song song vector AB)
+            Vector3 pA = new Vector3(0f, 0f, 0f);
+            Vector3 pB = new Vector3(1.0f, 0f, 1.0f);
+            float yaw = ARRulerController.ComputeSpanAlignYawDeg(pA, pB);
+            Vector3 alignedRight = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            Vector3 expectedDir = new Vector3(1f, 0f, 1f).normalized;
+            Assert.Greater(Vector3.Dot(alignedRight, expectedDir), 0.999f, "Truc +X sau khi xoay phai trung huong doan do AB");
+
+            // 2. Truong hop 1: Ban tra (1.10m) dat vao khe 1.45m -> Vua nguyen ban 1:1 (du 35cm)
+            SpanFitAssessment fitTable = ARRulerController.EvaluateFitForSpan(
+                "coffee_table", "Bàn trà", new Vector3(1.10f, 0.45f, 0.65f), 1.45f, FurniturePlacementController.DefaultMinScale);
+            Assert.IsTrue(fitTable.FitsAtFullScale);
+            Assert.IsTrue(fitTable.CanFitByScaling);
+            Assert.AreEqual(1.0f, fitTable.SuggestedScale, 1e-4f);
+            Assert.AreEqual(35f, fitTable.MarginOrShortfallCm, 0.5f);
+
+            // 3. Truong hop 2: Sofa 3 cho (2.15m) dat vao khe 1.45m -> Thieu 70cm o 1:1 -> Goi y thu 67% (1.4405m <= 1.45m)
+            SpanFitAssessment fitSofa = ARRulerController.EvaluateFitForSpan(
+                "sofa_3seat", "Sofa 3 chỗ", new Vector3(2.15f, 0.88f, 0.73f), 1.45f, FurniturePlacementController.DefaultMinScale);
+            Assert.IsFalse(fitSofa.FitsAtFullScale);
+            Assert.IsTrue(fitSofa.CanFitByScaling);
+            Assert.AreEqual(0.67f, fitSofa.SuggestedScale, 1e-4f);
+            Assert.LessOrEqual(fitSofa.SuggestedDimsMeters.x, 1.45f);
+            Assert.AreEqual(-70f, fitSofa.MarginOrShortfallCm, 0.5f);
+
+            // 4. Truong hop 3: Khe 0.50m nho hon muc toi thieu 1/3 cua Sofa (0.717m) -> Khong vua
+            SpanFitAssessment tooSmall = ARRulerController.EvaluateFitForSpan(
+                "sofa_3seat", "Sofa 3 chỗ", new Vector3(2.15f, 0.88f, 0.73f), 0.50f, FurniturePlacementController.DefaultMinScale);
+            Assert.IsFalse(tooSmall.FitsAtFullScale);
+            Assert.IsFalse(tooSmall.CanFitByScaling);
+
+            // 5. Goi y cac mau vua nguyen ban 1:1 voi khe 1.45m phai sap xep chieu rong giam dan
+            var catalogDims = new List<Vector3>
+            {
+                new Vector3(2.15f, 0.88f, 0.73f), // 0: Sofa
+                new Vector3(1.10f, 0.45f, 0.65f), // 1: Ban tra
+                new Vector3(0.85f, 0.85f, 0.80f), // 2: Ghe don
+                new Vector3(1.40f, 0.76f, 1.40f), // 3: Ban an
+                new Vector3(0.57f, 0.70f, 0.42f), // 4: Tu dau giuong
+            };
+            List<int> fullFits = ARRulerController.FindCatalogIndicesFittingAtFullScale(catalogDims, 1.45f);
+            Assert.AreEqual(4, fullFits.Count);
+            Assert.AreEqual(3, fullFits[0], "Ban an 1.40m phai dung dau danh sach goi y cho khe 1.45m");
+            Assert.AreEqual(1, fullFits[1]);
+            Assert.AreEqual(2, fullFits[2]);
+            Assert.AreEqual(4, fullFits[3]);
+        }
+
+        [Test]
+        public void LiDARMeshObstacle_HeightFilteringAndRotatedOBB_Accurate()
+        {
+            // OBB xoay 30 do quanh goc (0,0), rong 1.2m x cao 0.8m x sau 0.6m
+            WorldOBB rotatedObb = OBBTransformHelper.FromPose(
+                Vector3.zero, Quaternion.Euler(0f, 30f, 0f),
+                new Vector3(0f, 0.40f, 0f), new Vector3(0.60f, 0.40f, 0.30f));
+
+            var lidarVerts = new List<Vector3>
+            {
+                new Vector3(0.0f, 0.03f, 0.0f),   // diem mat san (< 0.14m) -> bo qua
+                new Vector3(0.1f, 0.10f, 0.0f),   // diem tham mong (< 0.14m) -> bo qua
+                new Vector3(0.0f, 2.35f, 0.0f),   // diem tran nha (> 1.80m) -> bo qua
+                new Vector3(2.0f, 0.45f, 0.0f),   // nam ngoai OBB -> bo qua
+                new Vector3(0.0f, 0.18f, 0.0f),   // vat can that chan thap 1
+                new Vector3(0.15f, 0.25f, -0.05f),// vat can that chan thap 2
+                new Vector3(-0.20f, 0.35f, 0.05f),// vat can that 3
+                new Vector3(0.10f, 0.50f, 0.02f), // vat can that 4
+                new Vector3(-0.05f, 0.60f, -0.04f)// vat can that 5
+            };
+
+            int hits = LiDARMeshObstacleProvider.CountElevatedMeshVerticesInsideOBB(lidarVerts, rotatedObb, 0.0f);
+            Assert.AreEqual(5, hits, "LiDARMeshObstacleProvider phai loc bo san/tran/ngoai OBB va dem dung 5 dinh vat can that");
+        }
+
+        [Test]
+        public void MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles()
+        {
+            GameObject go = new GameObject("TestMeasuredSpanSolver");
+            try
+            {
+                ConstraintPlacementSolver solver = go.AddComponent<ConstraintPlacementSolver>();
+                FurnitureMetadata sofaMeta = go.AddComponent<FurnitureMetadata>();
+                sofaMeta.itemId = "sofa_3seat";
+                sofaMeta.localCenter = new Vector3(0f, 0.44f, 0f);
+                sofaMeta.halfExtents = new Vector3(1.075f, 0.44f, 0.365f); // 2.15m
+                sofaMeta.allowedSupportTypes = new[] { "HorizontalUp" };
+
+                // Hai vat can that de lai khe rong dung 1.45m (tu x=-0.725 den x=+0.725)
+                var obs = new List<PlacedItemOBB>
+                {
+                    new PlacedItemOBB
+                    {
+                        InstanceId = 10,
+                        Obb = OBBTransformHelper.FromPose(new Vector3(-1.025f, 0f, 0f), Quaternion.identity, new Vector3(0f, 0.5f, 0f), new Vector3(0.30f, 0.5f, 0.5f)),
+                        IsRealObstacle = true
+                    },
+                    new PlacedItemOBB
+                    {
+                        InstanceId = 11,
+                        Obb = OBBTransformHelper.FromPose(new Vector3( 1.025f, 0f, 0f), Quaternion.identity, new Vector3(0f, 0.5f, 0f), new Vector3(0.30f, 0.5f, 0.5f)),
+                        IsRealObstacle = true
+                    }
+                };
+
+                Vector3 pA = new Vector3(-0.725f, 0f, 0f);
+                Vector3 pB = new Vector3( 0.725f, 0f, 0f);
+                float spanM = Vector3.Distance(pA, pB);
+                float alignYaw = ARRulerController.ComputeSpanAlignYawDeg(pA, pB);
+                SpanFitAssessment fit = ARRulerController.EvaluateFitForSpan(
+                    sofaMeta.itemId, "Sofa 3 chỗ", sofaMeta.halfExtents * 2f, spanM, FurniturePlacementController.DefaultMinScale);
+
+                Assert.IsTrue(fit.CanFitByScaling);
+
+                // O 1:1 phai bao va cham trong Mode B
+                PlacementEvaluation evFull = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedB, Vector3.zero, Quaternion.Euler(0f, alignYaw, 0f),
+                    sofaMeta, 0f, "HorizontalUp", RectRoom4x5, obs, uniformScale: 1.0f);
+                Assert.IsFalse(evFull.IsValid);
+
+                // Sau khi ap dung ty le tu Thuoc do AR -> phai dat vua khit khong va cham
+                PlacementEvaluation evFitted = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedB, Vector3.zero, Quaternion.Euler(0f, alignYaw, 0f),
+                    sofaMeta, 0f, "HorizontalUp", RectRoom4x5, obs, uniformScale: fit.SuggestedScale);
+                Assert.IsTrue(evFitted.IsValid, "Sau khi ap dung ty le goi y tu Thuoc do AR, Sofa phai vua khe 1.45m trong Mode B");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [MenuItem("AR Furniture/4. Run C# EditMode Self-Tests")]
         public static void RunEditModeSelfTestsBatch()
         {
@@ -443,6 +577,9 @@ namespace ARFurniture.Editor
                 (nameof(CameraGeometry_OffAxisProjection_AndViewportDepthMapping_Accurate), suite.CameraGeometry_OffAxisProjection_AndViewportDepthMapping_Accurate),
                 (nameof(AutoFitBinarySearch_AndTwoFingerGestureDisambiguation_Accurate), suite.AutoFitBinarySearch_AndTwoFingerGestureDisambiguation_Accurate),
                 (nameof(RoomLayoutStorage_JsonRoundTrip_AndARKitClassification_Accurate), suite.RoomLayoutStorage_JsonRoundTrip_AndARKitClassification_Accurate),
+                (nameof(RulerSpanFitAssessment_AndCatalogFullScaleSuggestions_Accurate), suite.RulerSpanFitAssessment_AndCatalogFullScaleSuggestions_Accurate),
+                (nameof(LiDARMeshObstacle_HeightFilteringAndRotatedOBB_Accurate), suite.LiDARMeshObstacle_HeightFilteringAndRotatedOBB_Accurate),
+                (nameof(MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles), suite.MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles),
             };
 
             int passed = 0;

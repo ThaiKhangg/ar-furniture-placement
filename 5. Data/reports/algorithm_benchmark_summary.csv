@@ -1,4 +1,4 @@
 mode,total_attempts,confirmed_valid,confirmed_violations,blocked_attempts,auto_snapped,collision_oob_rate_pct,first_try_valid_placement_pct,avg_solver_ms,max_solver_ms
-BaselineA,140,28,112,0,0,80.0,20.0,0.321,1.139
-ProposedB,140,45,0,95,0,0.0,32.14,0.146,0.948
-ProposedC,140,91,0,49,57,0.0,65.0,3.252,38.054
+BaselineA,140,28,112,0,0,80.0,20.0,0.307,0.744
+ProposedB,140,45,0,95,0,0.0,32.14,0.117,0.434
+ProposedC,140,91,0,49,57,0.0,65.0,2.795,17.108

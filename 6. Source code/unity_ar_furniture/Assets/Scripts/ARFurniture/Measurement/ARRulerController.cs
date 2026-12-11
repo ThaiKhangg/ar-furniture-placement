@@ -9,11 +9,35 @@ using ARFurniture.Tracking;
 
 namespace ARFurniture.Measurement
 {
+    public enum RulerMeasurementSource
+    {
+        Raycast = 0,
+        DepthApi = 1,
+        LiDARMesh = 2
+    }
+
+    public struct SpanFitAssessment
+    {
+        public string ItemId;
+        public string DisplayName;
+        public float MeasuredSpanMeters;
+        public float ItemFullWidthMeters;
+        public float ItemFullHeightMeters;
+        public float ItemFullDepthMeters;
+        public bool FitsAtFullScale;
+        public bool CanFitByScaling;
+        public float SuggestedScale;
+        public float MarginOrShortfallCm;
+        public Vector3 SuggestedDimsMeters;
+    }
+
     /// <summary>
-    /// Cong doan 3 - Thuat toan 3.5 (AR Ruler v2):
-    /// Doc ban do do sau D_t tu ARCore Depth API (AROcclusionManager), loc trung vi cua so 3x3,
-    /// chieu nguoc sang toa do 3D bang noi tai camera K^-1, co du phong sang ARRaycastManager,
-    /// va cho phep chon moc chuan groundtruth ngay tren UI de tinh & luu sai so thuc (cm) vao CSV.
+    /// Cong doan 3 - Thuat toan 3.5 (AR Ruler v4.1 - da nen tang Android ARCore + iOS ARKit / LiDAR):
+    /// - Uu tien nguon do theo do chinh xac: (1) LiDAR 3D Mesh tren iPhone Pro, (2) Depth API loc trung vi 3x3
+    ///   ket hop displayMatrix + tia camera P_t, (3) du phong ARRaycastManager tren mat phang.
+    /// - Ho tro chon moc groundtruth de ghi sai so (cm) vao CSV.
+    /// - Noi truc tiep ket qua do khe trong (d_AB) voi bai toan chon & tinh chinh kich thuoc noi that:
+    ///   danh gia mon dang chon vua 1:1 hay can thu nho trong [s_min, 1:1], va goi y cac mon vua nguyen ban 1:1.
     /// </summary>
     public class ARRulerController : MonoBehaviour
     {
@@ -24,6 +48,7 @@ namespace ARFurniture.Measurement
         [SerializeField] private ARRaycastManager raycastManager;
         [SerializeField] private ExperimentMetricsLogger metricsLogger;
         [SerializeField] private ARCameraGeometryInfo cameraGeometry;
+        [SerializeField] private LiDARMeshObstacleProvider lidarMeshProvider;
 
         [Header("Hien thi thuoc do 3D")]
         [SerializeField] private LineRenderer rulerLine;
@@ -44,9 +69,25 @@ namespace ARFurniture.Measurement
         private Vector3 m_PointB;
 
         public bool HasMeasurement => m_HasPointA && m_HasPointB;
+        public Vector3 PointA => m_PointA;
+        public Vector3 PointB => m_PointB;
+        public Vector3 MidpointWorld => 0.5f * (m_PointA + m_PointB);
         public float LastDistanceMeters { get; private set; }
+        public float HorizontalSpanMeters => HasMeasurement
+            ? Vector2.Distance(new Vector2(m_PointA.x, m_PointA.z), new Vector2(m_PointB.x, m_PointB.z))
+            : 0f;
+        public float SpanAlignYawDeg => HasMeasurement ? ComputeSpanAlignYawDeg(m_PointA, m_PointB) : 0f;
         public float LastErrorCm { get; private set; }
         public bool LastUsedDepthApi { get; private set; }
+        public RulerMeasurementSource LastSource { get; private set; } = RulerMeasurementSource.Raycast;
+
+        public string LastSourceLabel => LastSource switch
+        {
+            RulerMeasurementSource.LiDARMesh => "LiDAR Mesh",
+            RulerMeasurementSource.DepthApi => "Depth API",
+            _ => "Raycast"
+        };
+
         public float SelectedGroundtruthMeters =>
             (groundtruthPresetsMeters != null && groundtruthPresetsMeters.Length > 0)
                 ? groundtruthPresetsMeters[m_PresetIndex % groundtruthPresetsMeters.Length]
@@ -60,6 +101,7 @@ namespace ARFurniture.Measurement
             if (raycastManager == null) raycastManager = FindAnyObjectByType<ARRaycastManager>();
             if (metricsLogger == null) metricsLogger = FindAnyObjectByType<ExperimentMetricsLogger>();
             if (cameraGeometry == null) cameraGeometry = FindAnyObjectByType<ARCameraGeometryInfo>();
+            if (lidarMeshProvider == null) lidarMeshProvider = FindAnyObjectByType<LiDARMeshObstacleProvider>();
 
             EnsureLineRenderer();
         }
@@ -74,10 +116,11 @@ namespace ARFurniture.Measurement
 
         public bool TryPickScreenPoint(Vector2 screenPos)
         {
-            if (!TryGetWorldPoint(screenPos, out Vector3 worldPt, out bool usedDepth))
+            if (!TryGetWorldPoint(screenPos, out Vector3 worldPt, out RulerMeasurementSource source))
                 return false;
 
-            LastUsedDepthApi = usedDepth;
+            LastSource = source;
+            LastUsedDepthApi = source == RulerMeasurementSource.DepthApi || source == RulerMeasurementSource.LiDARMesh;
 
             if (!m_HasPointA || m_HasPointB)
             {
@@ -98,7 +141,7 @@ namespace ARFurniture.Measurement
                 UpdateVisuals();
 
                 if (metricsLogger != null)
-                    metricsLogger.LogRulerMeasurement(LastDistanceMeters, gt, usedDepth);
+                    metricsLogger.LogRulerMeasurement(LastDistanceMeters, gt, LastUsedDepthApi);
             }
             return true;
         }
@@ -112,15 +155,28 @@ namespace ARFurniture.Measurement
             if (rulerLine != null) rulerLine.positionCount = 0;
         }
 
-        public bool TryGetWorldPoint(Vector2 screenPos, out Vector3 worldPoint, out bool usedDepthApi)
+        public bool TryGetWorldPoint(Vector2 screenPos, out Vector3 worldPoint, out RulerMeasurementSource source)
         {
+            // Uu tien 1: Luoi 3D LiDAR (iPhone Pro / iPad Pro) - chinh xac ca tuong trang tron
+            if (lidarMeshProvider != null && lidarMeshProvider.IsLiDARAvailable && arCamera != null)
+            {
+                Ray ray = arCamera.ScreenPointToRay(screenPos);
+                if (lidarMeshProvider.TryRaycastLiDARMesh(ray, out worldPoint, 10.0f))
+                {
+                    source = RulerMeasurementSource.LiDARMesh;
+                    return true;
+                }
+            }
+
+            // Uu tien 2: Ban do do sau Depth API (Android ARCore Depth / iOS Scene Depth)
             if (TryUnprojectFromDepthMap(screenPos, out worldPoint))
             {
-                usedDepthApi = true;
+                source = RulerMeasurementSource.DepthApi;
                 return true;
             }
 
-            usedDepthApi = false;
+            // Uu tien 3: Raycast mat phang ARPlane (hoat dong tren moi may ARCore / ARKit)
+            source = RulerMeasurementSource.Raycast;
             if (raycastManager != null &&
                 raycastManager.Raycast(screenPos, m_RaycastHits, TrackableType.PlaneWithinPolygon))
             {
@@ -130,6 +186,114 @@ namespace ARFurniture.Measurement
 
             worldPoint = Vector3.zero;
             return false;
+        }
+
+        /// <summary>
+        /// Tinh goc xoay quanh truc +Y (do) sao cho truc chieu rong cuc bo (+X) cua mon noi that
+        /// song song voi doan khe vua do (A -> B) tren mat phang ngang XZ.
+        /// </summary>
+        public static float ComputeSpanAlignYawDeg(Vector3 pointA, Vector3 pointB)
+        {
+            Vector2 d = new Vector2(pointB.x - pointA.x, pointB.z - pointA.z);
+            if (d.sqrMagnitude < 1e-6f)
+                return 0f;
+            d.Normalize();
+            // Trong Unity: Quaternion.Euler(0, yaw, 0) * Vector3.right = (cos(yaw), 0, -sin(yaw))
+            return Mathf.Repeat(Mathf.Atan2(-d.y, d.x) * Mathf.Rad2Deg, 360f);
+        }
+
+        /// <summary>
+        /// Doi chieu kich thuoc thuc 1:1 cua mot mon noi that voi doan khe thuc te vua do (measuredSpanMeters).
+        /// Tra ve trang thai vua nguyen ban 1:1, can thu nho (trong [minScale, maxScale]), hay khe qua hep.
+        /// </summary>
+        public static SpanFitAssessment EvaluateFitForSpan(
+            string itemId,
+            string displayName,
+            Vector3 fullDimsMeters,
+            float measuredSpanMeters,
+            float minScale,
+            float maxScale = 1.0f)
+        {
+            float fullW = Mathf.Max(0.05f, fullDimsMeters.x);
+            float span = Mathf.Max(0f, measuredSpanMeters);
+            float clampedMin = Mathf.Clamp(minScale, 0.20f, maxScale);
+            float diffCm = (span - fullW) * 100f;
+
+            // Vua nguyen ban 1:1 (cho phep dung sai 5 mm)
+            if (span + 0.005f >= fullW)
+            {
+                return new SpanFitAssessment
+                {
+                    ItemId = itemId,
+                    DisplayName = displayName,
+                    MeasuredSpanMeters = span,
+                    ItemFullWidthMeters = fullW,
+                    ItemFullHeightMeters = fullDimsMeters.y,
+                    ItemFullDepthMeters = fullDimsMeters.z,
+                    FitsAtFullScale = true,
+                    CanFitByScaling = true,
+                    SuggestedScale = maxScale,
+                    MarginOrShortfallCm = Mathf.Max(0f, diffCm),
+                    SuggestedDimsMeters = fullDimsMeters * maxScale
+                };
+            }
+
+            float rawRatio = span / fullW;
+            if (rawRatio + 0.002f >= clampedMin)
+            {
+                // Lam tron xuong muc 1% an toan de chieu rong sau thu nho <= khe do duoc
+                float floored = Mathf.Floor(rawRatio * 100f) / 100f;
+                float suggested = Mathf.Clamp(floored, clampedMin, maxScale);
+                return new SpanFitAssessment
+                {
+                    ItemId = itemId,
+                    DisplayName = displayName,
+                    MeasuredSpanMeters = span,
+                    ItemFullWidthMeters = fullW,
+                    ItemFullHeightMeters = fullDimsMeters.y,
+                    ItemFullDepthMeters = fullDimsMeters.z,
+                    FitsAtFullScale = false,
+                    CanFitByScaling = true,
+                    SuggestedScale = suggested,
+                    MarginOrShortfallCm = diffCm, // gia tri am: thieu bao nhieu cm o 1:1
+                    SuggestedDimsMeters = fullDimsMeters * suggested
+                };
+            }
+
+            return new SpanFitAssessment
+            {
+                ItemId = itemId,
+                DisplayName = displayName,
+                MeasuredSpanMeters = span,
+                ItemFullWidthMeters = fullW,
+                ItemFullHeightMeters = fullDimsMeters.y,
+                ItemFullDepthMeters = fullDimsMeters.z,
+                FitsAtFullScale = false,
+                CanFitByScaling = false,
+                SuggestedScale = clampedMin,
+                MarginOrShortfallCm = diffCm,
+                SuggestedDimsMeters = fullDimsMeters * clampedMin
+            };
+        }
+
+        /// <summary>
+        /// Tim tat ca chi so mon noi that trong danh muc vua nguyen ban ty le 1:1 voi khe do duoc,
+        /// sap xep theo chieu rong giam dan (uu tien mon tan dung tot nhat khoang trong).
+        /// </summary>
+        public static List<int> FindCatalogIndicesFittingAtFullScale(IReadOnlyList<Vector3> catalogFullDims, float measuredSpanMeters)
+        {
+            var matches = new List<int>();
+            if (catalogFullDims == null || measuredSpanMeters <= 0.05f)
+                return matches;
+
+            for (int i = 0; i < catalogFullDims.Count; i++)
+            {
+                if (catalogFullDims[i].x <= measuredSpanMeters + 0.005f)
+                    matches.Add(i);
+            }
+
+            matches.Sort((a, b) => catalogFullDims[b].x.CompareTo(catalogFullDims[a].x));
+            return matches;
         }
 
         private bool TryUnprojectFromDepthMap(Vector2 screenPos, out Vector3 worldPoint)

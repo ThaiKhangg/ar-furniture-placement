@@ -86,6 +86,7 @@ namespace ARFurniture.Editor
                 $"{MaterialsDir}/ARWallPlane.mat",
                 new Color(0.55f, 0.78f, 0.96f, 0.09f));
             GameObject planePrefab = BuildPlaneVisualPrefab(floorPlaneMat);
+            MeshFilter lidarMeshPrefab = BuildLiDARMeshPrefab();
 
             // 4. Tao Scene AR moi voi day du AR Session, XR Origin va TrackedPoseDriver chuan Mobile AR
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -134,6 +135,18 @@ namespace ARFurniture.Editor
             ARRaycastManager raycastManager = originObj.AddComponent<ARRaycastManager>();
             ARAnchorManager anchorManager = originObj.AddComponent<ARAnchorManager>();
 
+            // ARMeshManager (bat tu dong khi chay tren iPhone/iPad dong Pro co cam bien LiDAR; tu tat nhe tren may khong LiDAR)
+            GameObject lidarObj = new GameObject("AR LiDAR Meshing");
+            lidarObj.transform.SetParent(originObj.transform, false);
+            lidarObj.transform.localScale = new Vector3(10f, 4f, 10f);
+            ARMeshManager meshManager = lidarObj.AddComponent<ARMeshManager>();
+            meshManager.meshPrefab = lidarMeshPrefab;
+            meshManager.density = 0.5f;
+            meshManager.normals = false;
+            meshManager.tangents = false;
+            meshManager.textureCoordinates = false;
+            meshManager.colors = false;
+
             // 5. Tao Directional Light + DepthOcclusionSetup (Environmental HDR + Early-Z)
             GameObject lightObj = new GameObject("Directional Light");
             lightObj.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
@@ -156,6 +169,7 @@ namespace ARFurniture.Editor
             ARCameraGeometryInfo cameraGeo = mgrObj.AddComponent<ARCameraGeometryInfo>();
             RoomPlaneTracker tracker = mgrObj.AddComponent<RoomPlaneTracker>();
             RoomModelBuilder roomModel = mgrObj.AddComponent<RoomModelBuilder>();
+            LiDARMeshObstacleProvider lidarProvider = mgrObj.AddComponent<LiDARMeshObstacleProvider>();
             FloorShadowReceiver shadowReceiver = mgrObj.AddComponent<FloorShadowReceiver>();
             DimensionGizmoRenderer dimGizmo = mgrObj.AddComponent<DimensionGizmoRenderer>();
             ConstraintPlacementSolver solver = mgrObj.AddComponent<ConstraintPlacementSolver>();
@@ -179,12 +193,17 @@ namespace ARFurniture.Editor
             SetSerializedRef(shadowReceiver, "roomModel", roomModel);
             SetSerializedRef(shadowReceiver, "shadowReceiverMaterial", shadowCatcherMat);
 
+            SetSerializedRef(lidarProvider, "meshManager", meshManager);
+            SetSerializedRef(lidarProvider, "planeTracker", tracker);
+            SetSerializedRef(lidarProvider, "roomModel", roomModel);
+
             SetSerializedRef(ruler, "arCamera", arCam);
             SetSerializedRef(ruler, "cameraManager", camManager);
             SetSerializedRef(ruler, "occlusionManager", occlusionManager);
             SetSerializedRef(ruler, "raycastManager", raycastManager);
             SetSerializedRef(ruler, "metricsLogger", logger);
             SetSerializedRef(ruler, "cameraGeometry", cameraGeo);
+            SetSerializedRef(ruler, "lidarMeshProvider", lidarProvider);
 
             SetSerializedRef(controller, "arCamera", arCam);
             SetSerializedRef(controller, "raycastManager", raycastManager);
@@ -198,6 +217,7 @@ namespace ARFurniture.Editor
             SetSerializedRef(controller, "metricsLogger", logger);
             SetSerializedRef(controller, "arRuler", ruler);
             SetSerializedRef(controller, "dimensionGizmo", dimGizmo);
+            SetSerializedRef(controller, "lidarMeshProvider", lidarProvider);
             SetSerializedObjectList(controller, "furniturePrefabs", furniturePrefabs);
 
             SetSerializedRef(hud, "arCamera", arCam);
@@ -817,6 +837,20 @@ namespace ARFurniture.Editor
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
             Object.DestroyImmediate(go);
             return saved;
+        }
+
+        private static MeshFilter BuildLiDARMeshPrefab()
+        {
+            GameObject go = new GameObject("ARLiDARMeshChunk");
+            // Layer 2 = Ignore Raycast de luoi LiDAR vo hinh KHONG chan thao tac cham chon do ao
+            go.layer = 2;
+            go.AddComponent<MeshFilter>();
+            go.AddComponent<MeshCollider>();
+
+            string prefabPath = $"{PrefabsDir}/ARLiDARMeshChunk.prefab";
+            GameObject saved = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
+            Object.DestroyImmediate(go);
+            return saved != null ? saved.GetComponent<MeshFilter>() : null;
         }
 
         private static void SetBoolProp(SerializedObject so, string propName, bool val)

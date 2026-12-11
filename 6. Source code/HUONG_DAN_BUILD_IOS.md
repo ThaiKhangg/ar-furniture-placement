@@ -2,7 +2,9 @@
 
 Dự án Unity 6 + AR Foundation (`6.0.8`) đã được cấu hình sẵn gói `com.unity.xr.arkit` (`6.0.8`) và menu dựng tự động cho iOS. Khoảng 95% mã nguồn C# chạy chung cho cả Android (ARCore) và iPhone (ARKit).
 
-> **Lưu ý thiết bị iPhone 14:** iPhone 14 dùng chip A15 Bionic và hỗ trợ đầy đủ Apple ARKit (tracking VIO 6-DoF ổn định, phát hiện mặt phẳng ngang/đứng, ánh sáng HDR, bóng đổ URP Shadow Catcher và cơ chế nhận diện đồ thật 2 lớp: mặt phẳng cao màu cam + đám mây điểm 3D). Nếu chạy trên iPhone Pro có cảm biến LiDAR, ứng dụng sẽ tự động kích hoạt thêm Depth Occlusion và đo sâu LiDAR mà không cần sửa code.
+> **Lưu ý thiết bị iPhone 14 & iPhone dòng Pro:**
+> - **iPhone 14 bản tiêu chuẩn:** Hỗ trợ đầy đủ Apple ARKit (VIO 6-DoF ổn định, `PlaneClassifications` tự nhận biết Sàn/Bàn/Ghế/Sofa, ánh sáng HDR, bóng đổ URP Shadow Catcher, nối thẳng `Thước đo AR -> Khớp kích thước / Gợi ý 1:1`, và nhận diện đồ thật bằng phân tầng mặt phẳng + đám mây điểm 3D). Mô-đun LiDAR (`ARMeshManager`) tự tắt nhẹ nhàng không tốn CPU.
+> - **iPhone dòng Pro (12 Pro / 13 Pro / 14 Pro / 15 Pro / 16 Pro) & iPad Pro có LiDAR:** Ứng dụng tự động kích hoạt thêm **Lớp 4 `LiDARMeshObstacleProvider` (`ARMeshManager` Scene Reconstruction)** để quét lưới 3D phòng thật làm vật cản va chạm (kể cả đồ chân thấp, tường trắng trơn), đo khoảng cách trực tiếp trên lưới `[LiDAR Mesh]` và che khuất thực-ảo LiDAR mà không cần sửa code.
 
 ## Chuẩn bị trên máy MacBook (mượn chạy 1 lần, không cần mua tài khoản Apple Developer 99 USD)
 

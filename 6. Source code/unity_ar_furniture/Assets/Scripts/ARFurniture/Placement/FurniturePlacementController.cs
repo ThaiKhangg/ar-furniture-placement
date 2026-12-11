@@ -49,6 +49,7 @@ namespace ARFurniture.Placement
         [SerializeField] private ExperimentMetricsLogger metricsLogger;
         [SerializeField] private ARRulerController arRuler;
         [SerializeField] private DimensionGizmoRenderer dimensionGizmo;
+        [SerializeField] private LiDARMeshObstacleProvider lidarMeshProvider;
 
         [Header("Cau hinh ty le thu nho chu dong (mac dinh 1/3 -> 1:1)")]
         [Tooltip("Ty le thu nho nho nhat cho phep (mac dinh 1/3 = 0.333, co the thay doi trong Inspector).")]
@@ -132,6 +133,8 @@ namespace ARFurniture.Placement
         public int AutoDetectedRealObstacleCount => planeTracker != null ? planeTracker.AutoRealObstacleCount : 0;
         public int TrackedElevatedFeatureCount => planeTracker != null ? planeTracker.TrackedElevatedFeatureCount : 0;
         public bool IsDepthApiLive => roomModel != null && roomModel.IsDepthApiLive;
+        public bool IsLiDARAvailable => lidarMeshProvider != null && lidarMeshProvider.IsLiDARAvailable;
+        public int LiDARMeshCount => lidarMeshProvider != null ? lidarMeshProvider.ActiveMeshCount : 0;
         public ARCameraGeometryInfo CameraGeometry => cameraGeometry;
         public DimensionGizmoRenderer DimensionGizmo => dimensionGizmo;
 
@@ -221,6 +224,7 @@ namespace ARFurniture.Placement
             if (metricsLogger == null) metricsLogger = FindAnyObjectByType<ExperimentMetricsLogger>();
             if (arRuler == null) arRuler = FindAnyObjectByType<ARRulerController>();
             if (dimensionGizmo == null) dimensionGizmo = FindAnyObjectByType<DimensionGizmoRenderer>();
+            if (lidarMeshProvider == null) lidarMeshProvider = FindAnyObjectByType<LiDARMeshObstacleProvider>();
 
             m_FeaturePointClearCheck = CheckFeaturePointClearance;
             m_Catalog = FurnitureMetadata.LoadCatalog();
@@ -303,6 +307,68 @@ namespace ARFurniture.Placement
             if (m_Catalog != null && m_Catalog.items.Count > 0)
                 return m_Catalog.items[Mathf.Clamp(index, 0, m_Catalog.items.Count - 1)].name;
             return "Sofa 3 chỗ";
+        }
+
+        public string GetCatalogItemId(int index)
+        {
+            if (furniturePrefabs.Count > 0 && index >= 0 && index < furniturePrefabs.Count && furniturePrefabs[index] != null)
+            {
+                var meta = furniturePrefabs[index].GetComponent<FurnitureMetadata>();
+                if (meta != null && !string.IsNullOrEmpty(meta.itemId))
+                    return meta.itemId;
+                return furniturePrefabs[index].name;
+            }
+            if (m_Catalog != null && m_Catalog.items.Count > 0)
+                return m_Catalog.items[Mathf.Clamp(index, 0, m_Catalog.items.Count - 1)].id;
+            return "sofa_3seat";
+        }
+
+        public Vector3 GetCatalogItemFullDimensions(int index)
+        {
+            if (furniturePrefabs.Count > 0 && index >= 0 && index < furniturePrefabs.Count && furniturePrefabs[index] != null)
+            {
+                var meta = furniturePrefabs[index].GetComponent<FurnitureMetadata>();
+                if (meta != null)
+                    return meta.halfExtents * 2f;
+            }
+            if (m_Catalog != null && m_Catalog.items.Count > 0)
+                return m_Catalog.items[Mathf.Clamp(index, 0, m_Catalog.items.Count - 1)].real_dimensions_m.ToVector3();
+            return Vector3.one;
+        }
+
+        /// <summary>
+        /// Noi ket qua do khoang trong tu Thuoc do AR (ARRulerController) truc tiep vao mon noi that:
+        /// chon mon (hoac giu mon hien tai), dat ty le vua khit doan vua do, xoay song song doan do
+        /// va chuyen ve che do dat do de nguoi dung dat ngay.
+        /// </summary>
+        public void ApplyMeasuredSpanToItem(int catalogIndex, float targetScale, float alignYawDeg, float measuredSpanMeters)
+        {
+            int count = GetCatalogCount();
+            if (count <= 0) return;
+
+            int idx = Mathf.Clamp(catalogIndex, 0, count - 1);
+            DeselectPlacedItem();
+            if (idx != m_SelectedCatalogIndex)
+            {
+                m_SelectedCatalogIndex = idx;
+                RebuildPreviewObject();
+            }
+
+            m_PreviewScale = ClampScale(targetScale, MinScale);
+            m_PreviewYawDeg = Mathf.Repeat(alignYawDeg, 360f);
+            if (m_PreviewObject != null)
+                m_PreviewObject.transform.localScale = Vector3.one * m_PreviewScale;
+
+            InvalidateSolverCache();
+            modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
+
+            string itemName = GetCatalogItemDisplayName(idx);
+            Vector3 dims = GetCatalogItemFullDimensions(idx) * m_PreviewScale;
+            int pct = Mathf.RoundToInt(m_PreviewScale * 100f);
+            string msg = pct >= 99
+                ? $"Đã chọn {itemName} (1:1 - {dims.x:F2}m) vừa khe {measuredSpanMeters:F2}m"
+                : $"Đã khớp {itemName} {pct}% ({dims.x:F2}x{dims.y:F2}x{dims.z:F2}m) theo khe {measuredSpanMeters:F2}m";
+            ShowTransientMessage(msg, 4.5f);
         }
 
         public string GetCatalogItemFootprintText(int index)
@@ -761,7 +827,11 @@ namespace ARFurniture.Placement
 
         private bool CheckFeaturePointClearance(WorldOBB obb)
         {
-            return planeTracker == null || !planeTracker.HasRealFeaturePointObstacle(obb, out _);
+            if (planeTracker != null && planeTracker.HasRealFeaturePointObstacle(obb, out _))
+                return false;
+            if (lidarMeshProvider != null && lidarMeshProvider.HasLiDARMeshObstacle(obb, out _))
+                return false;
+            return true;
         }
 
         private void HandleRulerInput()
