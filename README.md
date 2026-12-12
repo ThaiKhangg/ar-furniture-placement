@@ -11,7 +11,7 @@ Mã nguồn và bộ dữ liệu cho đề tài **Xây dựng ứng dụng AR h�
   - `reports/`: `qem_decimation_report.csv` (số liệu QEM thật trên 8 model CC0), ảnh preview 3D (`preview_8_furniture_models.png`) và `algorithm_benchmark_summary.csv` (**kết quả kiểm thử thuật toán bằng mô phỏng Python**, không phải số đo máy thật).
   - `real_logs/`: thư mục lưu nhật ký CSV đo trực tiếp trên điện thoại Android / iOS thật.
 - `6. Source code/`:
-  - `builds/ARFurniturePlacement.apk`: bản cài đặt Android v4 (38 MB, ARM64, API 24+, ARCore 6.0.8).
+  - `builds/ARFurniturePlacement.apk`: bản cài đặt Android v4.2 (38 MB, ARM64, API 24+, ARCore 6.7.1, 60 FPS, khóa dọc).
   - `Huong_dan_Cai_dat_va_Chay_thu_Android.pdf`: tài liệu hướng dẫn cài đặt và chạy thử chi tiết trên Android (2 trang A4).
   - `HUONG_DAN_BUILD_IOS.md`: hướng dẫn build trực tiếp từ Unity 6 + Xcode trên MacBook xuống iPhone (iOS ARKit).
   - `offline_preprocess/`: `download_cc0_furniture.py` và `qem_preprocess.py`.

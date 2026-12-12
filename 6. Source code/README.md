@@ -7,7 +7,7 @@ Thư mục này chứa toàn bộ mã nguồn của đồ án 5.1, xây dựng t
 ```text
 6. Source code/
 ├── builds/
-│   └── ARFurniturePlacement.apk       # Bản cài Android v4 (38 MB, ARM64, API 24+, ARCore 6.0.8)
+│   └── ARFurniturePlacement.apk       # Bản cài Android v4.2 (38 MB, ARM64, API 24+, ARCore 6.7.1, 60 FPS, khóa dọc)
 ├── Huong_dan_Cai_dat_va_Chay_thu_Android.pdf # Hướng dẫn cài APK & đo thực nghiệm trên Android
 ├── HUONG_DAN_BUILD_IOS.md             # Hướng dẫn build trực tiếp lên iPhone (iOS ARKit) qua MacBook + Xcode
 ├── offline_preprocess/                # Giai đoạn Offline (Python + NumPy + Pillow)
@@ -52,7 +52,7 @@ Thư mục này chứa toàn bộ mã nguồn của đồ án 5.1, xây dựng t
 ## 1. Cài đặt bản v4 trên Android và iOS
 
 ### Trên Android (tệp APK build sẵn)
-- Tệp build sẵn: `6. Source code/builds/ARFurniturePlacement.apk` (38 MB, `arm64-v8a`, Android 7.0+ / API 24+, cần cài *Google Play Services for AR*).
+- Tệp build sẵn: `6. Source code/builds/ARFurniturePlacement.apk` (38 MB, `arm64-v8a`, Android 7.0+ / API 24+, `ARCore 6.7.1`, cần cài *Google Play Services for AR*).
 - Xem hướng dẫn chi tiết từng bước tại `6. Source code/Huong_dan_Cai_dat_va_Chay_thu_Android.pdf`, hoặc cài nhanh qua cáp USB Debugging:
   ```bash
   adb install -r "6. Source code/builds/ARFurniturePlacement.apk"
