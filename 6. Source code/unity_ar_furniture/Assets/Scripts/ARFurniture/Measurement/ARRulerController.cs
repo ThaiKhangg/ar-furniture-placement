@@ -67,8 +67,15 @@ namespace ARFurniture.Measurement
         private bool m_HasPointB;
         private Vector3 m_PointA;
         private Vector3 m_PointB;
+        private float m_LastPickTime = -10f;
+        private GameObject m_MarkerA;
+        private GameObject m_MarkerB;
+
+        private const float MinTapIntervalSec = 0.22f;
+        public const float MinValidSpanMeters = 0.05f;
 
         public bool HasMeasurement => m_HasPointA && m_HasPointB;
+        public bool HasPointAOnly => m_HasPointA && !m_HasPointB;
         public Vector3 PointA => m_PointA;
         public Vector3 PointB => m_PointB;
         public Vector3 MidpointWorld => 0.5f * (m_PointA + m_PointB);
@@ -116,9 +123,13 @@ namespace ARFurniture.Measurement
 
         public bool TryPickScreenPoint(Vector2 screenPos)
         {
+            if (Time.realtimeSinceStartup - m_LastPickTime < MinTapIntervalSec)
+                return false;
+
             if (!TryGetWorldPoint(screenPos, out Vector3 worldPt, out RulerMeasurementSource source))
                 return false;
 
+            m_LastPickTime = Time.realtimeSinceStartup;
             LastSource = source;
             LastUsedDepthApi = source == RulerMeasurementSource.DepthApi || source == RulerMeasurementSource.LiDARMesh;
 
@@ -133,15 +144,20 @@ namespace ARFurniture.Measurement
             }
             else
             {
+                float dist = Vector3.Distance(m_PointA, worldPt);
+                // Bo qua cu cham dup sat diem A (< 5cm) de khong lam nhieu file CSV thuoc do
+                if (dist < MinValidSpanMeters)
+                    return false;
+
                 m_PointB = worldPt;
                 m_HasPointB = true;
-                LastDistanceMeters = Vector3.Distance(m_PointA, m_PointB);
+                LastDistanceMeters = dist;
                 float gt = SelectedGroundtruthMeters;
                 LastErrorCm = Mathf.Abs(LastDistanceMeters - gt) * 100f;
                 UpdateVisuals();
 
                 if (metricsLogger != null)
-                    metricsLogger.LogRulerMeasurement(LastDistanceMeters, gt, LastUsedDepthApi);
+                    metricsLogger.LogRulerMeasurement(LastDistanceMeters, gt, LastSourceLabel);
             }
             return true;
         }
@@ -153,6 +169,8 @@ namespace ARFurniture.Measurement
             LastDistanceMeters = 0f;
             LastErrorCm = 0f;
             if (rulerLine != null) rulerLine.positionCount = 0;
+            if (m_MarkerA != null) m_MarkerA.SetActive(false);
+            if (m_MarkerB != null) m_MarkerB.SetActive(false);
         }
 
         public bool TryGetWorldPoint(Vector2 screenPos, out Vector3 worldPoint, out RulerMeasurementSource source)
@@ -384,21 +402,57 @@ namespace ARFurniture.Measurement
 
         private void EnsureLineRenderer()
         {
-            if (rulerLine != null) return;
-            GameObject go = new GameObject("ARRulerLine");
-            go.transform.SetParent(transform, false);
-            rulerLine = go.AddComponent<LineRenderer>();
-            rulerLine.useWorldSpace = true;
-            rulerLine.startWidth = lineWidth;
-            rulerLine.endWidth = lineWidth;
-            rulerLine.material = new Material(Shader.Find("Sprites/Default"));
-            rulerLine.startColor = lineColor;
-            rulerLine.endColor = lineColor;
-            rulerLine.positionCount = 0;
+            if (rulerLine == null)
+            {
+                GameObject go = new GameObject("ARRulerLine");
+                go.transform.SetParent(transform, false);
+                rulerLine = go.AddComponent<LineRenderer>();
+                rulerLine.useWorldSpace = true;
+                rulerLine.startWidth = lineWidth;
+                rulerLine.endWidth = lineWidth;
+                rulerLine.material = new Material(Shader.Find("Sprites/Default"));
+                rulerLine.startColor = lineColor;
+                rulerLine.endColor = lineColor;
+                rulerLine.positionCount = 0;
+            }
+            if (m_MarkerA == null) m_MarkerA = CreateEndpointMarker("RulerMarkerA", new Color(0.14f, 0.90f, 0.52f, 1f));
+            if (m_MarkerB == null) m_MarkerB = CreateEndpointMarker("RulerMarkerB", new Color(0.98f, 0.80f, 0.16f, 1f));
+        }
+
+        private GameObject CreateEndpointMarker(string markerName, Color color)
+        {
+            GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            sphere.name = markerName;
+            sphere.transform.SetParent(transform, false);
+            sphere.transform.localScale = Vector3.one * 0.024f;
+            Collider col = sphere.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            MeshRenderer mr = sphere.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                Material m = new Material(sh);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+                else m.color = color;
+                mr.sharedMaterial = m;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            sphere.SetActive(false);
+            return sphere;
         }
 
         private void UpdateVisuals()
         {
+            if (m_MarkerA != null)
+            {
+                m_MarkerA.SetActive(m_HasPointA);
+                if (m_HasPointA) m_MarkerA.transform.position = m_PointA;
+            }
+            if (m_MarkerB != null)
+            {
+                m_MarkerB.SetActive(m_HasPointB);
+                if (m_HasPointB) m_MarkerB.transform.position = m_PointB;
+            }
             if (rulerLine == null) return;
             if (m_HasPointA && m_HasPointB)
             {

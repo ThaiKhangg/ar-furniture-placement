@@ -14,7 +14,7 @@ Thư mục này chứa toàn bộ mã nguồn của đồ án 5.1, xây dựng t
 │   ├── download_cc0_furniture.py      # Tải 8 mô hình nội thất 3D thật (Poly Haven CC0) kèm texture PBR
 │   ├── qem_preprocess.py              # Chuẩn hóa Y-up 1:1, QEM (phạt cạnh biên/UV, ngưỡng sqrt(Delta), 3 LOD, e_dim<=1mm)
 │   └── generate_sample_furniture.py   # Script tạo khối hộp kiểm thử nhanh (giữ tham khảo)
-├── unity_ar_furniture/                # Dự án Unity 6 (6000.0.85f2, AR Foundation 6.0.8, ARCore 6.0.8, ARKit 6.0.8, URP)
+├── unity_ar_furniture/                # Dự án Unity 6 (6000.0.85f2, AR Foundation 6.7.1, ARCore 6.7.1, ARKit 6.7.1, URP)
 │   ├── Assets/
 │   │   ├── Materials/                 # URP Lit + ARShadowCatcher + ContactShadow + 3 màu mặt phẳng (sàn/đồ thật/tường)
 │   │   ├── Shaders/ARFurniture/       # TransparentShadowReceiver.shader (URP Real-Time Shadow Catcher)
@@ -36,7 +36,7 @@ Thư mục này chứa toàn bộ mã nguồn của đồ án 5.1, xây dựng t
 │   │   │   ├── UI/                    # ARFurnitureHUD.cs (tiếng Việt có dấu, safeArea, Tâm chiếu, Bố cục, Danh mục 8 mẫu, Gợi ý sau đo)
 │   │   │   └── Editor/                # ARFurnitureSceneBuilder.cs (Android + iOS ARKit/LiDAR), ARFurnitureEditModeTests.cs (14 Unit Test C#)
 │   │   └── StreamingAssets/ARFurnitureData/   # Đồng bộ 8 tệp .glb (nhúng texture) + furniture_catalog.json
-│   ├── Packages/manifest.json         # Bao gồm com.unity.xr.arcore và com.unity.xr.arkit (6.0.8)
+│   ├── Packages/manifest.json         # Bao gồm com.unity.xr.arcore và com.unity.xr.arkit (6.7.1, tương thích iOS 27 / Xcode 27)
 │   └── ProjectSettings/
 └── verification_tests/
     ├── run_verification.py            # Kiểm thử tự động 6 nhóm thuật toán (mô phỏng Python + kiểm tra tĩnh 20 tệp C#)

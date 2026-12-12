@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
@@ -28,7 +29,7 @@ namespace ARFurniture.Tracking
         [SerializeField] private float floorElevationTolerance = 0.14f;
 
         [Tooltip("Mat phang ngang cao hon san qua nguong nay (m) duoc coi la mat do vat thuc te (ban, giuong, ghe).")]
-        [SerializeField] private float elevatedObstacleMinHeight = 0.16f;
+        [SerializeField] private float elevatedObstacleMinHeight = 0.15f;
 
         [Header("Vat lieu phan biet truc quan: Xanh = San trong, Cam/Do = Do that, Xanh nhat = Tuong")]
         [SerializeField] private Material floorPlaneMaterial;
@@ -50,10 +51,16 @@ namespace ARFurniture.Tracking
         private readonly Vector3[] m_FeaturePoints = new Vector3[MaxStoredFeaturePoints];
         private int m_FeaturePointWriteIdx;
         private int m_FeaturePointCount;
+        private bool m_ShowPlaneVisuals = true;
+        private bool m_HasEstablishedFloor;
+        private float m_LastEstablishedFloorY;
+
+        public event Action<float> OnFloorElevationDropped;
 
         public ARPlane PrimaryFloorPlane { get; private set; }
         public bool HasFloorPlane => PrimaryFloorPlane != null;
         public float FloorY { get; private set; }
+        public bool ShowPlaneVisuals => m_ShowPlaneVisuals;
         public int AutoRealObstacleCount => m_AutoRealObstacles.Count;
         public int TrackedElevatedFeatureCount => m_FeaturePointCount;
         public IReadOnlyList<Vector2> PrimaryFloorBoundaryXZ => m_PrimaryFloorBoundaryXZ;
@@ -122,9 +129,20 @@ namespace ARFurniture.Tracking
             }
         }
 
+        public void TogglePlaneVisuals()
+        {
+            SetPlaneVisualsVisible(!m_ShowPlaneVisuals);
+        }
+
+        public void SetPlaneVisualsVisible(bool visible)
+        {
+            m_ShowPlaneVisuals = visible;
+            RefreshPlaneLists();
+        }
+
         /// <summary>
         /// Phan loai toan bo mat phang theo do cao:
-        /// - Mat phang HorizontalUp co do cao Y thap nhat (dien tich >= minFloorArea) -> SAN CHINH.
+        /// - Uu tien mat phang ARKit phan loai Floor hoac HorizontalUp co do cao Y thap nhat -> SAN CHINH.
         /// - Cac mat phang HorizontalUp cao hon san > elevatedObstacleMinHeight -> VAT CAN THUC TU DONG (ban/giuong that).
         /// </summary>
         public void RefreshPlaneLists()
@@ -135,7 +153,8 @@ namespace ARFurniture.Tracking
             m_AutoRealObstacles.Clear();
             if (planeManager == null) return;
 
-            // Buoc 1: Tim do cao thap nhat trong cac mat phang ngang hop le
+            // Buoc 1: Tim do cao thap nhat trong cac mat phang ngang hop le (uu tien nhan ngu nghia Floor tren iOS ARKit)
+            float lowestSemanticFloorY = float.PositiveInfinity;
             float lowestY = float.PositiveInfinity;
             ARPlane fallbackAnyFloor = null;
             float fallbackLowestY = float.PositiveInfinity;
@@ -147,7 +166,6 @@ namespace ARFurniture.Tracking
 
                 if (plane.alignment == PlaneAlignment.HorizontalUp)
                 {
-                    // Bo qua cac mat phang da duoc ARKit phan loai la do that (ban, ghe, sofa) khi tim san thap nhat
                     if (IsClassifiedRealFurniture(plane.classifications))
                         continue;
 
@@ -158,6 +176,8 @@ namespace ARFurniture.Tracking
                         fallbackLowestY = y;
                         fallbackAnyFloor = plane;
                     }
+                    if ((plane.classifications & PlaneClassifications.Floor) != 0 && y < lowestSemanticFloorY)
+                        lowestSemanticFloorY = y;
                     if (area >= minFloorArea && y < lowestY)
                         lowestY = y;
                 }
@@ -167,6 +187,9 @@ namespace ARFurniture.Tracking
                     ApplyVerticalWallVisual(plane);
                 }
             }
+
+            if (!float.IsPositiveInfinity(lowestSemanticFloorY))
+                lowestY = float.IsPositiveInfinity(lowestY) ? lowestSemanticFloorY : Mathf.Min(lowestY, lowestSemanticFloorY);
 
             if (float.IsPositiveInfinity(lowestY))
             {
@@ -181,7 +204,7 @@ namespace ARFurniture.Tracking
 
             // Buoc 2: Chon manh san lon nhat trong dai do cao [lowestY, lowestY + floorElevationTolerance]
             ARPlane bestFloor = null;
-            float bestFloorArea = -1f;
+            float bestFloorScore = -1f;
             int autoObsId = -5000;
 
             foreach (var plane in planeManager.trackables)
@@ -200,9 +223,10 @@ namespace ARFurniture.Tracking
                 {
                     m_FloorPlanes.Add(plane);
                     ApplyPlaneVisualMaterial(plane, isObstacle: false);
-                    if (area > bestFloorArea)
+                    float score = area + (semanticFloor ? 2.0f : 0f);
+                    if (score > bestFloorScore)
                     {
-                        bestFloorArea = area;
+                        bestFloorScore = score;
                         bestFloor = plane;
                     }
                 }
@@ -228,8 +252,23 @@ namespace ARFurniture.Tracking
             }
 
             PrimaryFloorPlane = bestFloor ?? fallbackAnyFloor;
-            FloorY = PrimaryFloorPlane != null ? PrimaryFloorPlane.transform.position.y : lowestY;
+            float newFloorY = PrimaryFloorPlane != null ? PrimaryFloorPlane.transform.position.y : lowestY;
+            FloorY = newFloorY;
             UpdateFloorBoundaryPolygon(PrimaryFloorPlane);
+
+            if (PrimaryFloorPlane != null)
+            {
+                if (m_HasEstablishedFloor && newFloorY < m_LastEstablishedFloorY - 0.035f)
+                {
+                    m_LastEstablishedFloorY = newFloorY;
+                    OnFloorElevationDropped?.Invoke(newFloorY);
+                }
+                else if (!m_HasEstablishedFloor)
+                {
+                    m_HasEstablishedFloor = true;
+                    m_LastEstablishedFloorY = newFloorY;
+                }
+            }
         }
 
         /// <summary>
@@ -337,7 +376,8 @@ namespace ARFurniture.Tracking
         {
             MeshRenderer mr = plane.GetComponent<MeshRenderer>();
             if (mr == null) return;
-            mr.enabled = true;
+            mr.enabled = m_ShowPlaneVisuals;
+            if (!m_ShowPlaneVisuals) return;
             if (isObstacle && obstaclePlaneMaterial != null)
                 mr.sharedMaterial = obstaclePlaneMaterial;
             else if (!isObstacle && floorPlaneMaterial != null)
@@ -348,14 +388,13 @@ namespace ARFurniture.Tracking
         {
             MeshRenderer mr = plane.GetComponent<MeshRenderer>();
             if (mr == null) return;
-            if (wallPlaneMaterial != null)
+            if (m_ShowPlaneVisuals && wallPlaneMaterial != null)
             {
                 mr.enabled = true;
                 mr.sharedMaterial = wallPlaneMaterial;
             }
             else
             {
-                // Khong ve tuong bang mau xanh cua san de tranh gay nham lan voi mat san trong
                 mr.enabled = false;
             }
         }

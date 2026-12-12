@@ -102,38 +102,45 @@ namespace ARFurniture.UI
             float btnH = Mathf.Clamp(h * 0.054f, 52f, 90f);
             float gap = Mathf.Clamp(w * 0.010f, 6f, 12f);
 
-            // === 0. NHAN THUOC KICH THUOC 3D NOI DOC CANH OBB (Y3) ===
-            if (!m_ShowCatalogDrawer && !m_ShowLayoutPanel && placementController != null && placementController.ShowDimensionGizmo)
+            // === 0. NHAN THUOC KICH THUOC 3D NOI DOC CANH OBB (Y3 - tu tach chong chup) ===
+            bool showDimLabels = !m_ShowCatalogDrawer && !m_ShowLayoutPanel && placementController != null
+                && (placementController.ShowDimensionGizmo || placementController.ActiveTwoFingerMode == TwoFingerGestureMode.PinchScale);
+            if (showDimLabels)
             {
                 DrawFloating3DDimensionLabels();
             }
 
-            // === 1. THE TRANG THAI PHIA TREN ===
-            float topCardH = Mathf.Clamp(h * 0.118f, 114f, 178f);
+            // === 1. THE TRANG THAI PHIA TREN (GON GANG, DE NHIN) ===
+            float topCardH = Mathf.Clamp(h * 0.095f, 92f, 146f);
             Rect topRect = new Rect(usableX, safeTop + 6f, usableW, topCardH);
             GUI.Box(topRect, GUIContent.none, m_CardStyle);
             DrawTopStatusContent(topRect);
 
-            // Hang nut phu nho gon ngay duoi the tren: Tam chieu (Y2), Bo cuc (Y4), Thuoc 3D, Buoc xoay
-            float miniH = Mathf.Clamp(btnH * 0.62f, 36f, 54f);
-            float miniY = topRect.yMax + 6f;
-            float m4 = (usableW - 3f * gap) / 4f;
+            // Hang 5 nut phu nho gon: Tam chieu, Bo cuc, Luoi san, Thuoc 3D, Buoc xoay
+            float miniH = Mathf.Clamp(btnH * 0.58f, 34f, 50f);
+            float miniY = topRect.yMax + 5f;
+            float m5 = (usableW - 4f * gap) / 5f;
 
-            if (GUI.Button(new Rect(usableX, miniY, m4, miniH), "Tâm chiếu", m_ShowCameraDebugPanel ? m_BtnMiniActive : m_BtnMini))
+            if (HudButton(new Rect(usableX, miniY, m5, miniH), "Tâm chiếu", m_ShowCameraDebugPanel ? m_BtnMiniActive : m_BtnMini))
             {
                 m_ShowCameraDebugPanel = !m_ShowCameraDebugPanel;
             }
-            if (GUI.Button(new Rect(usableX + (m4 + gap), miniY, m4, miniH), "Bố cục", m_ShowLayoutPanel ? m_BtnMiniActive : m_BtnMini))
+            if (HudButton(new Rect(usableX + (m5 + gap), miniY, m5, miniH), "Bố cục", m_ShowLayoutPanel ? m_BtnMiniActive : m_BtnMini))
             {
                 m_ShowLayoutPanel = !m_ShowLayoutPanel;
                 if (m_ShowLayoutPanel) m_ShowCatalogDrawer = false;
             }
+            bool planesOn = placementController == null || placementController.ShowPlaneVisuals;
+            if (HudButton(new Rect(usableX + 2f * (m5 + gap), miniY, m5, miniH), planesOn ? "Lưới: Bật" : "Lưới: Ẩn", planesOn ? m_BtnMiniActive : m_BtnMini))
+            {
+                placementController?.TogglePlaneVisuals();
+            }
             bool gizmoOn = placementController != null && placementController.ShowDimensionGizmo;
-            if (GUI.Button(new Rect(usableX + 2f * (m4 + gap), miniY, m4, miniH), gizmoOn ? "Thước: Bật" : "Thước: Tắt", gizmoOn ? m_BtnMiniActive : m_BtnMini))
+            if (HudButton(new Rect(usableX + 3f * (m5 + gap), miniY, m5, miniH), gizmoOn ? "Thước: Bật" : "Thước: Tắt", gizmoOn ? m_BtnMiniActive : m_BtnMini))
             {
                 placementController?.ToggleDimensionGizmo();
             }
-            if (GUI.Button(new Rect(usableX + 3f * (m4 + gap), miniY, m4, miniH), m_FineRotateMode ? "Xoay: 1°" : "Xoay: 15°", m_FineRotateMode ? m_BtnMiniActive : m_BtnMini))
+            if (HudButton(new Rect(usableX + 4f * (m5 + gap), miniY, m5, miniH), m_FineRotateMode ? "Xoay: 1°" : "Xoay: 15°", m_FineRotateMode ? m_BtnMiniActive : m_BtnMini))
             {
                 m_FineRotateMode = !m_FineRotateMode;
             }
@@ -232,26 +239,67 @@ namespace ARFurniture.UI
             DimensionGizmoRenderer gizmo = placementController.DimensionGizmo;
             if (gizmo == null || !gizmo.IsVisible || arCamera == null) return;
 
-            DrawWorldTag(gizmo.WidthLabelWorldPos, $"Rộng {gizmo.WidthMeters:F2}m", new Color(0.32f, 0.90f, 1.0f, 1f));
-            DrawWorldTag(gizmo.DepthLabelWorldPos, $"Sâu {gizmo.DepthMeters:F2}m", new Color(1.0f, 0.80f, 0.30f, 1f));
-            DrawWorldTag(gizmo.HeightLabelWorldPos, $"Cao {gizmo.HeightMeters:F2}m", new Color(0.54f, 0.98f, 0.50f, 1f));
+            var placedRects = new List<Rect>(3);
+            DrawWorldTag(gizmo.WidthLabelWorldPos, $"Rộng {gizmo.WidthMeters:F2}m", new Color(0.32f, 0.90f, 1.0f, 1f), placedRects);
+            DrawWorldTag(gizmo.DepthLabelWorldPos, $"Sâu {gizmo.DepthMeters:F2}m", new Color(1.0f, 0.80f, 0.30f, 1f), placedRects);
+            DrawWorldTag(gizmo.HeightLabelWorldPos, $"Cao {gizmo.HeightMeters:F2}m", new Color(0.54f, 0.98f, 0.50f, 1f), placedRects);
         }
 
-        private void DrawWorldTag(Vector3 worldPos, string text, Color textColor)
+        private void DrawWorldTag(Vector3 worldPos, string text, Color textColor, List<Rect> placedRects)
         {
             Vector3 sp = arCamera.WorldToScreenPoint(worldPos);
             if (sp.z <= 0.15f) return;
 
             float guiX = sp.x;
             float guiY = Screen.height - sp.y;
-            if (guiX < 30f || guiX > Screen.width - 30f || guiY < Screen.height * 0.18f || guiY > Screen.height * 0.72f)
+            float tagW = Mathf.Clamp(Screen.width * 0.19f, 112f, 174f);
+            float tagH = Mathf.Clamp(Screen.height * 0.024f, 26f, 38f);
+            if (guiX < tagW * 0.5f + 8f || guiX > Screen.width - tagW * 0.5f - 8f || guiY < Screen.height * 0.17f || guiY > Screen.height * 0.72f)
                 return;
 
-            float tagW = Mathf.Clamp(Screen.width * 0.18f, 118f, 178f);
-            float tagH = Mathf.Clamp(Screen.height * 0.026f, 28f, 42f);
             Rect r = new Rect(guiX - tagW * 0.5f, guiY - tagH * 0.5f, tagW, tagH);
+            // Tu dong tach doc neu 2 nhan bi de len nhau tren man hinh
+            for (int tries = 0; tries < 4; tries++)
+            {
+                bool overlaps = false;
+                for (int i = 0; i < placedRects.Count; i++)
+                {
+                    if (r.Overlaps(placedRects[i]))
+                    {
+                        r.y = placedRects[i].yMax + 4f;
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (!overlaps) break;
+            }
+            if (r.yMax > Screen.height * 0.74f) return;
+
+            placedRects.Add(r);
             m_DimTagStyle.normal.textColor = textColor;
             GUI.Box(r, text, m_DimTagStyle);
+        }
+
+        private bool HudButton(Rect rect, string label, GUIStyle style)
+        {
+            if (GUI.Button(rect, label, style))
+            {
+                placementController?.NotifyHudButtonClicked();
+                return true;
+            }
+            return false;
+        }
+
+        private void SwitchPlacementModeSafe(ExperimentMode targetMode)
+        {
+            bool changedMode = modeSwitcher != null && modeSwitcher.CurrentMode != targetMode;
+            if (changedMode && metricsLogger != null && metricsLogger.IsTrialRunning)
+            {
+                metricsLogger.CancelTrial();
+                placementController?.ShowStatusNotice("Đã hủy phiên đo cũ do đổi chế độ - bấm 'Bắt đầu đo' để đo chế độ mới", 3.5f);
+            }
+            modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
+            modeSwitcher?.SetMode(targetMode);
         }
 
         private float DrawCameraGeometryDebugPanel(float x, float y, float w)
@@ -336,28 +384,19 @@ namespace ARFurniture.UI
             GUIStyle stB = (inPlace && curMode == ExperimentMode.ProposedB) ? m_BtnActive : m_BtnNormal;
             GUIStyle stC = (inPlace && curMode == ExperimentMode.ProposedC) ? m_BtnActive : m_BtnNormal;
 
-            if (GUI.Button(new Rect(x, y, c5, btnH), "A: Tự do", stA))
-            {
-                modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
-                modeSwitcher?.SetMode(ExperimentMode.BaselineA);
-            }
-            if (GUI.Button(new Rect(x + (c5 + gap), y, c5, btnH), "B: Chặn", stB))
-            {
-                modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
-                modeSwitcher?.SetMode(ExperimentMode.ProposedB);
-            }
-            if (GUI.Button(new Rect(x + 2f * (c5 + gap), y, c5, btnH), "C: Tự hút", stC))
-            {
-                modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
-                modeSwitcher?.SetMode(ExperimentMode.ProposedC);
-            }
+            if (HudButton(new Rect(x, y, c5, btnH), "A: Tự do", stA))
+                SwitchPlacementModeSafe(ExperimentMode.BaselineA);
+            if (HudButton(new Rect(x + (c5 + gap), y, c5, btnH), "B: Chặn", stB))
+                SwitchPlacementModeSafe(ExperimentMode.ProposedB);
+            if (HudButton(new Rect(x + 2f * (c5 + gap), y, c5, btnH), "C: Tự hút", stC))
+                SwitchPlacementModeSafe(ExperimentMode.ProposedC);
 
             bool isRoom = modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.RoomSetup;
-            if (GUI.Button(new Rect(x + 3f * (c5 + gap), y, c5, btnH), isRoom ? "Thoát S" : "Phòng S", isRoom ? m_BtnActive : m_BtnNormal))
+            if (HudButton(new Rect(x + 3f * (c5 + gap), y, c5, btnH), isRoom ? "Thoát S" : "Phòng S", isRoom ? m_BtnActive : m_BtnNormal))
                 modeSwitcher?.ToggleRoomSetupTool();
 
             bool isRuler = modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.ARRuler;
-            if (GUI.Button(new Rect(x + 4f * (c5 + gap), y, c5, btnH), isRuler ? "Thoát Đo" : "Thước đo", isRuler ? m_BtnActive : m_BtnNormal))
+            if (HudButton(new Rect(x + 4f * (c5 + gap), y, c5, btnH), isRuler ? "Thoát Đo" : "Thước đo", isRuler ? m_BtnActive : m_BtnNormal))
                 modeSwitcher?.ToggleRulerTool();
         }
 
@@ -372,14 +411,14 @@ namespace ARFurniture.UI
             bool isAtMaxScale = placementController == null || placementController.ActiveScale >= FurniturePlacementController.MaxScale - 0.005f;
             bool isAtMinScale = placementController != null && placementController.ActiveScale <= minSc + 0.005f;
 
-            if (GUI.Button(new Rect(x, row2Y, c6, btnH), "Nhỏ -", isAtMinScale ? m_BtnDisabled : m_BtnNormal))
+            if (HudButton(new Rect(x, row2Y, c6, btnH), "Nhỏ -", isAtMinScale ? m_BtnDisabled : m_BtnNormal))
                 placementController?.AdjustActiveScale(-0.10f);
 
             string scaleLabel = isScale1To1 ? "1:1" : $"{scalePct}%";
-            if (GUI.Button(new Rect(x + (c6 + gap), row2Y, c6, btnH), scaleLabel, isScale1To1 ? m_BtnActive : m_BtnNormal))
+            if (HudButton(new Rect(x + (c6 + gap), row2Y, c6, btnH), scaleLabel, isScale1To1 ? m_BtnActive : m_BtnNormal))
                 placementController?.ResetActiveScaleTo1To1();
 
-            if (GUI.Button(new Rect(x + 2f * (c6 + gap), row2Y, c6, btnH), "Lớn +", isAtMaxScale ? m_BtnDisabled : m_BtnNormal))
+            if (HudButton(new Rect(x + 2f * (c6 + gap), row2Y, c6, btnH), "Lớn +", isAtMaxScale ? m_BtnDisabled : m_BtnNormal))
                 placementController?.AdjustActiveScale(0.10f);
 
             bool blocked = modeSwitcher != null
@@ -387,13 +426,13 @@ namespace ARFurniture.UI
                 && placementController != null
                 && (placementController.HasPreviewTarget || placementController.HasSelectedPlacedItem)
                 && !placementController.LastEvaluation.IsValid;
-            if (GUI.Button(new Rect(x + 3f * (c6 + gap), row2Y, c6, btnH), "Khớp khe", blocked ? m_BtnAccent : m_BtnNormal))
+            if (HudButton(new Rect(x + 3f * (c6 + gap), row2Y, c6, btnH), "Khớp khe", blocked ? m_BtnAccent : m_BtnNormal))
                 placementController?.AutoFitActiveItemToSpace();
 
-            if (GUI.Button(new Rect(x + 4f * (c6 + gap), row2Y, c6, btnH), $"-{rotStep:F0}°", m_BtnNormal))
+            if (HudButton(new Rect(x + 4f * (c6 + gap), row2Y, c6, btnH), $"-{rotStep:F0}°", m_BtnNormal))
                 placementController?.RotateActiveItem(-rotStep);
 
-            if (GUI.Button(new Rect(x + 5f * (c6 + gap), row2Y, c6, btnH), $"+{rotStep:F0}°", m_BtnNormal))
+            if (HudButton(new Rect(x + 5f * (c6 + gap), row2Y, c6, btnH), $"+{rotStep:F0}°", m_BtnNormal))
                 placementController?.RotateActiveItem(rotStep);
 
             // Hang 3 (4 nut chinh): Danh muc (8), Hoan tac / Xoa chon, Dat do / Xong, Bat dau do / Luu Log
@@ -402,7 +441,7 @@ namespace ARFurniture.UI
 
             int catCount = placementController != null ? placementController.CatalogCount : 8;
             string catLabel = m_ShowCatalogDrawer ? "Đóng mục" : $"Danh mục ({catCount})";
-            if (GUI.Button(new Rect(x, row3Y, c4, btnH), catLabel, m_ShowCatalogDrawer ? m_BtnActive : m_BtnNormal))
+            if (HudButton(new Rect(x, row3Y, c4, btnH), catLabel, m_ShowCatalogDrawer ? m_BtnActive : m_BtnNormal))
             {
                 m_ShowCatalogDrawer = !m_ShowCatalogDrawer;
                 if (m_ShowCatalogDrawer) m_ShowLayoutPanel = false;
@@ -410,23 +449,23 @@ namespace ARFurniture.UI
 
             if (hasSel)
             {
-                if (GUI.Button(new Rect(x + (c4 + gap), row3Y, c4, btnH), "Xóa chọn", m_BtnDanger))
+                if (HudButton(new Rect(x + (c4 + gap), row3Y, c4, btnH), "Xóa chọn", m_BtnDanger))
                     placementController?.DeleteSelectedPlacedItem();
 
-                if (GUI.Button(new Rect(x + 2f * (c4 + gap), row3Y, c4, btnH), "Xong", m_BtnPrimary))
+                if (HudButton(new Rect(x + 2f * (c4 + gap), row3Y, c4, btnH), "Xong", m_BtnPrimary))
                     placementController?.ConfirmCurrentPlacement();
 
-                if (GUI.Button(new Rect(x + 3f * (c4 + gap), row3Y, c4, btnH), "Bỏ chọn", m_BtnNormal))
+                if (HudButton(new Rect(x + 3f * (c4 + gap), row3Y, c4, btnH), "Bỏ chọn", m_BtnNormal))
                     placementController?.DeselectPlacedItem();
             }
             else
             {
-                if (GUI.Button(new Rect(x + (c4 + gap), row3Y, c4, btnH), "Hoàn tác", m_BtnNormal))
+                if (HudButton(new Rect(x + (c4 + gap), row3Y, c4, btnH), "Hoàn tác", m_BtnNormal))
                     placementController?.UndoLastPlaced();
 
                 string placeLabel = blocked ? "Bị chặn" : "Đặt đồ";
                 GUIStyle placeStyle = blocked ? m_BtnDanger : m_BtnPrimary;
-                if (GUI.Button(new Rect(x + 2f * (c4 + gap), row3Y, c4, btnH), placeLabel, placeStyle))
+                if (HudButton(new Rect(x + 2f * (c4 + gap), row3Y, c4, btnH), placeLabel, placeStyle))
                 {
                     m_ShowCatalogDrawer = false;
                     m_ShowLayoutPanel = false;
@@ -435,7 +474,7 @@ namespace ARFurniture.UI
 
                 bool running = metricsLogger != null && metricsLogger.IsTrialRunning;
                 string trialBtn = running ? "Lưu Log" : "Bắt đầu đo";
-                if (GUI.Button(new Rect(x + 3f * (c4 + gap), row3Y, c4, btnH), trialBtn, running ? m_BtnRecording : m_BtnNormal))
+                if (HudButton(new Rect(x + 3f * (c4 + gap), row3Y, c4, btnH), trialBtn, running ? m_BtnRecording : m_BtnNormal))
                 {
                     if (metricsLogger != null && modeSwitcher != null)
                     {
@@ -445,7 +484,7 @@ namespace ARFurniture.UI
                         {
                             placementController?.ClearAllPlaced();
                             placementController?.ResetActiveScaleTo1To1();
-                            metricsLogger.StartTrial();
+                            metricsLogger.StartTrial(modeSwitcher.CurrentMode);
                         }
                     }
                 }
@@ -474,7 +513,7 @@ namespace ARFurniture.UI
                 $"Danh mục nội thất ({count} mẫu - chuẩn 1:1)",
                 m_DrawerTitleStyle);
 
-            if (GUI.Button(new Rect(panelRect.xMax - innerPad - closeW, panelRect.y + innerPad, closeW, headerH), "Đóng", m_BtnNormal))
+            if (HudButton(new Rect(panelRect.xMax - innerPad - closeW, panelRect.y + innerPad, closeW, headerH), "Đóng", m_BtnNormal))
             {
                 m_ShowCatalogDrawer = false;
                 return;
@@ -497,7 +536,7 @@ namespace ARFurniture.UI
                 string footprint = placementController.GetCatalogItemFootprintText(i);
                 bool isSel = i == placementController.SelectedIndex && !placementController.HasSelectedPlacedItem;
 
-                if (GUI.Button(cellRect, $"{itemName}\n{footprint}", isSel ? m_BtnCatalogItemSelected : m_BtnCatalogItem))
+                if (HudButton(cellRect, $"{itemName}\n{footprint}", isSel ? m_BtnCatalogItemSelected : m_BtnCatalogItem))
                 {
                     placementController.SelectFurnitureByIndex(i);
                     m_ShowCatalogDrawer = false;
@@ -521,7 +560,7 @@ namespace ARFurniture.UI
                 "Lưu / Tải phương án bố trí phòng (JSON)",
                 m_DrawerTitleStyle);
 
-            if (GUI.Button(new Rect(panelRect.xMax - innerPad - closeW, panelRect.y + innerPad, closeW, headerH), "Đóng", m_BtnNormal))
+            if (HudButton(new Rect(panelRect.xMax - innerPad - closeW, panelRect.y + innerPad, closeW, headerH), "Đóng", m_BtnNormal))
             {
                 m_ShowLayoutPanel = false;
                 return;
@@ -531,25 +570,25 @@ namespace ARFurniture.UI
             float r2Y = r1Y + btnH + gap;
             float c2 = (panelRect.width - innerPad * 2f - gap) / 2f;
 
-            if (GUI.Button(new Rect(panelRect.x + innerPad, r1Y, c2, btnH), "Lưu Phương án 1", m_BtnPrimary))
+            if (HudButton(new Rect(panelRect.x + innerPad, r1Y, c2, btnH), "Lưu Phương án 1", m_BtnPrimary))
             {
                 placementController.SaveLayoutToSlot(1);
                 m_ShowLayoutPanel = false;
             }
             bool has1 = placementController.HasSavedLayoutSlot(1);
-            if (GUI.Button(new Rect(panelRect.x + innerPad + c2 + gap, r1Y, c2, btnH), has1 ? "Tải Phương án 1" : "Phương án 1 (Trống)", has1 ? m_BtnAccent : m_BtnDisabled))
+            if (HudButton(new Rect(panelRect.x + innerPad + c2 + gap, r1Y, c2, btnH), has1 ? "Tải Phương án 1" : "Phương án 1 (Trống)", has1 ? m_BtnAccent : m_BtnDisabled))
             {
                 placementController.LoadLayoutFromSlot(1);
                 m_ShowLayoutPanel = false;
             }
 
-            if (GUI.Button(new Rect(panelRect.x + innerPad, r2Y, c2, btnH), "Lưu Phương án 2", m_BtnPrimary))
+            if (HudButton(new Rect(panelRect.x + innerPad, r2Y, c2, btnH), "Lưu Phương án 2", m_BtnPrimary))
             {
                 placementController.SaveLayoutToSlot(2);
                 m_ShowLayoutPanel = false;
             }
             bool has2 = placementController.HasSavedLayoutSlot(2);
-            if (GUI.Button(new Rect(panelRect.x + innerPad + c2 + gap, r2Y, c2, btnH), has2 ? "Tải Phương án 2" : "Phương án 2 (Trống)", has2 ? m_BtnAccent : m_BtnDisabled))
+            if (HudButton(new Rect(panelRect.x + innerPad + c2 + gap, r2Y, c2, btnH), has2 ? "Tải Phương án 2" : "Phương án 2 (Trống)", has2 ? m_BtnAccent : m_BtnDisabled))
             {
                 placementController.LoadLayoutFromSlot(2);
                 m_ShowLayoutPanel = false;
@@ -561,18 +600,18 @@ namespace ARFurniture.UI
             float c3 = (w - 2f * gap) / 3f;
             RoomSetupStep step = modeSwitcher != null ? modeSwitcher.CurrentRoomStep : RoomSetupStep.RoomCorners;
 
-            if (GUI.Button(new Rect(x, row2Y, c3, btnH), "1. Góc phòng", step == RoomSetupStep.RoomCorners ? m_BtnActive : m_BtnNormal))
+            if (HudButton(new Rect(x, row2Y, c3, btnH), "1. Góc phòng", step == RoomSetupStep.RoomCorners ? m_BtnActive : m_BtnNormal))
                 modeSwitcher?.SetRoomStep(RoomSetupStep.RoomCorners);
-            if (GUI.Button(new Rect(x + (c3 + gap), row2Y, c3, btnH), "2. Vùng cấm", step == RoomSetupStep.ForbiddenZone ? m_BtnActive : m_BtnNormal))
+            if (HudButton(new Rect(x + (c3 + gap), row2Y, c3, btnH), "2. Vùng cấm", step == RoomSetupStep.ForbiddenZone ? m_BtnActive : m_BtnNormal))
                 modeSwitcher?.SetRoomStep(RoomSetupStep.ForbiddenZone);
-            if (GUI.Button(new Rect(x + 2f * (c3 + gap), row2Y, c3, btnH), "3. Làn đi 0.9m", step == RoomSetupStep.WalkwayLane ? m_BtnActive : m_BtnNormal))
+            if (HudButton(new Rect(x + 2f * (c3 + gap), row2Y, c3, btnH), "3. Làn đi 0.9m", step == RoomSetupStep.WalkwayLane ? m_BtnActive : m_BtnNormal))
                 modeSwitcher?.SetRoomStep(RoomSetupStep.WalkwayLane);
 
-            if (GUI.Button(new Rect(x, row3Y, c3, btnH), "Đóng phòng", m_BtnPrimary))
+            if (HudButton(new Rect(x, row3Y, c3, btnH), "Đóng phòng", m_BtnPrimary))
                 roomModel?.CloseRoomPolygon();
-            if (GUI.Button(new Rect(x + (c3 + gap), row3Y, c3, btnH), "Xóa phòng S", m_BtnDanger))
+            if (HudButton(new Rect(x + (c3 + gap), row3Y, c3, btnH), "Xóa phòng S", m_BtnDanger))
                 roomModel?.ClearAllRoomData();
-            if (GUI.Button(new Rect(x + 2f * (c3 + gap), row3Y, c3, btnH), "Xong -> Đặt đồ", m_BtnNormal))
+            if (HudButton(new Rect(x + 2f * (c3 + gap), row3Y, c3, btnH), "Xong -> Đặt đồ", m_BtnNormal))
                 modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
         }
 
@@ -639,7 +678,7 @@ namespace ARFurniture.UI
                 string applyTxt = fit.FitsAtFullScale
                     ? $"Đặt {fit.DisplayName} (1:1) thẳng hàng khe {spanM:F2}m"
                     : $"Áp dụng {fit.DisplayName} cỡ {fitPct}% ({fit.SuggestedDimsMeters.x:F2}m) & Đặt đồ";
-                if (GUI.Button(new Rect(panelRect.x + innerPad, curY, innerW, applyBtnH), applyTxt, fit.FitsAtFullScale ? m_BtnPrimary : m_BtnAccent))
+                if (HudButton(new Rect(panelRect.x + innerPad, curY, innerW, applyBtnH), applyTxt, fit.FitsAtFullScale ? m_BtnPrimary : m_BtnAccent))
                 {
                     placementController.ApplyMeasuredSpanToItem(activeIdx, fit.SuggestedScale, arRuler.SpanAlignYawDeg, spanM);
                 }
@@ -664,7 +703,7 @@ namespace ARFurniture.UI
                     string n = placementController.GetCatalogItemDisplayName(catIdx);
                     float cw = m_CatalogDimsScratch[catIdx].x;
                     Rect bRect = new Rect(panelRect.x + innerPad + k * (cellW + gap), curY, cellW, suggestBtnH);
-                    if (GUI.Button(bRect, $"{n}\n{cw:F2}m", m_BtnCatalogItem))
+                    if (HudButton(bRect, $"{n}\n{cw:F2}m", m_BtnCatalogItem))
                     {
                         placementController.ApplyMeasuredSpanToItem(catIdx, FurniturePlacementController.MaxScale, arRuler.SpanAlignYawDeg, spanM);
                     }
@@ -679,12 +718,12 @@ namespace ARFurniture.UI
             float c2 = (w - gap) / 2f;
             float gt = arRuler != null ? arRuler.SelectedGroundtruthMeters : 1.0f;
 
-            if (GUI.Button(new Rect(x, row2Y, w, btnH), $"Mốc chuẩn Groundtruth: {gt:F2} m (Chạm để đổi)", m_BtnNormal))
+            if (HudButton(new Rect(x, row2Y, w, btnH), $"Mốc chuẩn Groundtruth: {gt:F2} m (Chạm để đổi)", m_BtnNormal))
                 arRuler?.CycleGroundtruthPreset();
 
-            if (GUI.Button(new Rect(x, row3Y, c2, btnH), "Xóa đoạn đo", m_BtnDanger))
+            if (HudButton(new Rect(x, row3Y, c2, btnH), "Xóa đoạn đo", m_BtnDanger))
                 arRuler?.ClearMeasurement();
-            if (GUI.Button(new Rect(x + c2 + gap, row3Y, c2, btnH), "Quay lại đặt đồ", m_BtnPrimary))
+            if (HudButton(new Rect(x + c2 + gap, row3Y, c2, btnH), "Quay lại đặt đồ", m_BtnPrimary))
                 modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
         }
 
@@ -695,6 +734,10 @@ namespace ARFurniture.UI
                 if (arRuler != null && arRuler.HasMeasurement)
                 {
                     return $"Đo được: {arRuler.LastDistanceMeters * 100f:F1} cm | Chuẩn: {arRuler.SelectedGroundtruthMeters * 100f:F0} cm | Sai số: {arRuler.LastErrorCm:F1} cm [{arRuler.LastSourceLabel}]";
+                }
+                if (arRuler != null && arRuler.HasPointAOnly)
+                {
+                    return "Đã chấm Điểm A (chấm xanh) - Hãy chạm Điểm B ở mép còn lại (cách >= 5 cm)";
                 }
                 return "Thước đo AR: Chạm lần lượt 2 điểm trên sàn hoặc 2 mép khe trống để đo";
             }

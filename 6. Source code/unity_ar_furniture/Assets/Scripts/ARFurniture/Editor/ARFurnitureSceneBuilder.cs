@@ -75,16 +75,16 @@ namespace ARFurniture.Editor
             // 2. Tao 6 Prefab noi that tu mo hinh .obj va Metadata JSON
             List<GameObject> furniturePrefabs = BuildFurniturePrefabs();
 
-            // 3. Tao Prefab va 3 vat lieu hien thi mat phang AR (Xanh = san, Cam/Do = do that, Xanh nhat = tuong)
+            // 3. Tao Prefab va 3 vat lieu hien thi mat phang AR (trong suot nhe de thay ro nen san that va bong do)
             Material floorPlaneMat = EnsureTranslucentPlaneMaterial(
                 $"{MaterialsDir}/ARPlaneTranslucent.mat",
-                new Color(0.11f, 0.62f, 0.43f, 0.24f));
+                new Color(0.12f, 0.72f, 0.48f, 0.09f));
             Material obstaclePlaneMat = EnsureTranslucentPlaneMaterial(
                 $"{MaterialsDir}/ARObstaclePlane.mat",
-                new Color(0.92f, 0.28f, 0.14f, 0.38f));
+                new Color(0.95f, 0.30f, 0.14f, 0.26f));
             Material wallPlaneMat = EnsureTranslucentPlaneMaterial(
                 $"{MaterialsDir}/ARWallPlane.mat",
-                new Color(0.55f, 0.78f, 0.96f, 0.09f));
+                new Color(0.55f, 0.78f, 0.96f, 0.05f));
             GameObject planePrefab = BuildPlaneVisualPrefab(floorPlaneMat);
             MeshFilter lidarMeshPrefab = BuildLiDARMeshPrefab();
 
@@ -254,6 +254,7 @@ namespace ARFurniture.Editor
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.useCustomKeystore = false;
+            ApplyPortraitLockSettings();
 
             // ARCore on dinh nhat voi OpenGLES3 tren da so dien thoai Android
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
@@ -287,6 +288,7 @@ namespace ARFurniture.Editor
             PlayerSettings.iOS.requiresFullScreen = true;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetArchitecture(NamedBuildTarget.iOS, 1); // ARM64
+            ApplyPortraitLockSettings();
 
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS, new[] { GraphicsDeviceType.Metal });
@@ -578,6 +580,15 @@ namespace ARFurniture.Editor
             EditorUtility.SetDirty(iosGeneral);
             EditorUtility.SetDirty(iosManager);
             AssetDatabase.SaveAssets();
+        }
+
+        private static void ApplyPortraitLockSettings()
+        {
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            PlayerSettings.allowedAutorotateToPortrait = true;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = false;
+            PlayerSettings.allowedAutorotateToLandscapeRight = false;
         }
 
         private static Material EnsureRealTimeShadowCatcherMaterial()

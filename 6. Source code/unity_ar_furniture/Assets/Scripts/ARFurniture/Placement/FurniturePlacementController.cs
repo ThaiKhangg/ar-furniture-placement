@@ -77,23 +77,32 @@ namespace ARFurniture.Placement
         private float m_PreviewYawDeg;
         private float m_PreviewScale = DefaultScale;
         private bool m_AngleSnapEnabled = true;
-        private bool m_ShowDimensionGizmo = true;
+        private bool m_ShowDimensionGizmo = false;
 
         private GameObject m_PreviewObject;
         private FurnitureMetadata m_PreviewMeta;
         private LineRenderer m_ObbWireframe;
+        private LineRenderer m_FloorReticle;
         private PlacementEvaluation m_LastEval;
         private ARPlane m_LastHitPlane;
         private bool m_HasValidPreviewTarget;
 
-        // Trang thai chon lai & keo co bu lech delta cho mon da dat
+        // Trang thai chon lai & keo co nguong deadzone 18px + bu lech delta cho mon da dat
         private GameObject m_SelectedPlacedObject;
         private FurnitureMetadata m_SelectedPlacedMeta;
         private Vector3 m_DragOffsetXZ;
+        private Vector2 m_DragStartScreenPos;
+        private bool m_PendingDragSelected;
         private bool m_IsDraggingSelected;
         private Vector3 m_LastValidSelectedPos;
         private Quaternion m_LastValidSelectedRot;
         private float m_LastValidSelectedScale = DefaultScale;
+
+        // Chong cham xuyen nut IMGUI HUD va chong cham dup nut Dat do
+        private float m_HudTouchCooldownUntil;
+        private float m_LastConfirmTime = -10f;
+        private const float DragDeadzonePx = 18f;
+        private const float ConfirmCooldownSec = 0.32f;
 
         // Trang thai tach y dinh cu chi 2 ngon (Pinch-to-Scale vs RotateYaw)
         private bool m_TwoFingerActive;
@@ -128,6 +137,7 @@ namespace ARFurniture.Placement
         public bool HasSelectedPlacedItem => m_SelectedPlacedObject != null;
         public bool AngleSnapEnabled => m_AngleSnapEnabled;
         public bool ShowDimensionGizmo => m_ShowDimensionGizmo;
+        public bool ShowPlaneVisuals => planeTracker == null || planeTracker.ShowPlaneVisuals;
         public TwoFingerGestureMode ActiveTwoFingerMode => m_TwoFingerMode;
         public bool HasFloorDetected => planeTracker != null && planeTracker.HasFloorPlane;
         public int AutoDetectedRealObstacleCount => planeTracker != null ? planeTracker.AutoRealObstacleCount : 0;
@@ -228,8 +238,70 @@ namespace ARFurniture.Placement
 
             m_FeaturePointClearCheck = CheckFeaturePointClearance;
             m_Catalog = FurnitureMetadata.LoadCatalog();
+
+            // Dam bao 60 FPS muot ma tren iPhone 14 va giu man hinh sang khi quet AR
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+
             CreateWireframeRenderer();
+            CreateFloorReticleRenderer();
             RebuildPreviewObject();
+        }
+
+        private void OnEnable()
+        {
+            if (planeTracker != null)
+                planeTracker.OnFloorElevationDropped += ReGroundPlacedItemsToFloorY;
+        }
+
+        private void OnDisable()
+        {
+            if (planeTracker != null)
+                planeTracker.OnFloorElevationDropped -= ReGroundPlacedItemsToFloorY;
+        }
+
+        /// <summary>
+        /// Goi ngay khi nguoi dung bam bat ky nut IMGUI HUD nao de chan tuyet doi cham xuyen vao san/thuoc do.
+        /// </summary>
+        public void NotifyHudButtonClicked(float cooldownSec = 0.25f)
+        {
+            m_HudTouchCooldownUntil = Mathf.Max(m_HudTouchCooldownUntil, Time.realtimeSinceStartup + cooldownSec);
+            m_PendingDragSelected = false;
+            m_IsDraggingSelected = false;
+        }
+
+        public void TogglePlaneVisuals()
+        {
+            planeTracker?.TogglePlaneVisuals();
+        }
+
+        public void ShowStatusNotice(string message, float durationSeconds = 3.5f)
+        {
+            ShowTransientMessage(message, durationSeconds);
+        }
+
+        private void ReGroundPlacedItemsToFloorY(float newFloorY)
+        {
+            if (roomModel != null && roomModel.IsRoomClosed)
+                return;
+            int moved = 0;
+            for (int i = 0; i < m_PlacedObjects.Count; i++)
+            {
+                GameObject go = m_PlacedObjects[i];
+                if (go == null) continue;
+                Vector3 p = go.transform.position;
+                if (Mathf.Abs(p.y - newFloorY) > 0.03f)
+                {
+                    go.transform.position = new Vector3(p.x, newFloorY, p.z);
+                    moved++;
+                }
+            }
+            if (moved > 0)
+            {
+                RebuildPlacedOBBList();
+                InvalidateSolverCache();
+                ShowTransientMessage($"Đã tự động hạ {moved} món xuống đúng mặt sàn thực", 3.0f);
+            }
         }
 
         private void Update()
@@ -631,6 +703,7 @@ namespace ARFurniture.Placement
         {
             m_SelectedPlacedObject = null;
             m_SelectedPlacedMeta = null;
+            m_PendingDragSelected = false;
             m_IsDraggingSelected = false;
             InvalidateSolverCache();
         }
@@ -653,18 +726,39 @@ namespace ARFurniture.Placement
                 return true;
             }
 
-            if (!m_HasValidPreviewTarget || m_PreviewObject == null || m_PreviewMeta == null)
+            if (Time.realtimeSinceStartup - m_LastConfirmTime < ConfirmCooldownSec)
                 return false;
 
-            ExperimentMode mode = modeSwitcher.CurrentMode;
-            if (mode != ExperimentMode.BaselineA && !m_LastEval.IsValid)
+            if (!m_HasValidPreviewTarget || m_PreviewObject == null || m_PreviewMeta == null || solver == null)
+                return false;
+
+            // Kiem dinh lai tuoi truc tiep ngay tai thoi diem bam Dat do (tranh dung ket qua cache cu)
+            RebuildPlacedOBBList();
+            ExperimentMode mode = modeSwitcher != null ? modeSwitcher.CurrentMode : ExperimentMode.ProposedC;
+            float hostY = ResolveFloorElevationY(m_PreviewObject.transform.position.y);
+            string surfaceType = RoomPlaneTracker.GetSurfaceTypeName(m_LastHitPlane);
+            IReadOnlyList<Vector2> boundaryPoly = ResolveActiveBoundary(m_LastHitPlane);
+            Vector3 freshBase = new Vector3(m_PreviewObject.transform.position.x, hostY, m_PreviewObject.transform.position.z);
+            Quaternion freshRot = Quaternion.Euler(0f, m_PreviewYawDeg, 0f);
+            WorldOBB freshObb = OBBTransformHelper.FromPoseScaled(
+                freshBase, freshRot, m_PreviewMeta.localCenter, m_PreviewMeta.halfExtents, m_PreviewScale);
+            bool depthClear = roomModel == null || roomModel.CheckDepthObstacleClearance(freshObb, arCamera, occlusionManager, out _, cameraGeometry);
+
+            PlacementEvaluation freshEval = solver.EvaluatePlacement(
+                mode, freshBase, freshRot, m_PreviewMeta, hostY, surfaceType,
+                boundaryPoly, m_AllObstacleOBBs, ignoreInstanceId: -1, depthClear: depthClear,
+                uniformScale: m_PreviewScale, realEnvClearCheck: m_FeaturePointClearCheck);
+            m_LastEval = freshEval;
+
+            if (mode != ExperimentMode.BaselineA && !freshEval.IsValid)
             {
                 if (metricsLogger != null) metricsLogger.RecordBlockedAttempt();
                 return false;
             }
 
-            Vector3 finalPos = m_LastEval.SuggestedPosition;
-            Quaternion finalRot = m_LastEval.FinalRotation;
+            m_LastConfirmTime = Time.realtimeSinceStartup;
+            Vector3 finalPos = freshEval.SuggestedPosition;
+            Quaternion finalRot = freshEval.FinalRotation;
 
             GameObject placed = InstantiateCurrentFurniture(finalPos, finalRot, m_PreviewScale, isPreview: false);
             AttachARAnchor(placed, m_LastHitPlane, new Pose(finalPos, finalRot));
@@ -676,10 +770,10 @@ namespace ARFurniture.Placement
             if (metricsLogger != null)
             {
                 metricsLogger.RecordConfirmedPlacement(
-                    m_LastEval.HasVirtualCollision,
-                    m_LastEval.HasRealObstacleCollision,
-                    m_LastEval.IsOutOfBounds,
-                    m_LastEval.WasAutoSnapped);
+                    freshEval.HasVirtualCollision,
+                    freshEval.HasRealObstacleCollision,
+                    freshEval.IsOutOfBounds,
+                    freshEval.WasAutoSnapped);
             }
             return true;
         }
@@ -1001,22 +1095,33 @@ namespace ARFurniture.Placement
                 if (m_SelectedPlacedObject != null)
                     DeselectPlacedItem();
             }
-            else if (touch.phase == TouchPhase.Moved && m_SelectedPlacedObject != null && m_IsDraggingSelected)
+            else if (touch.phase == TouchPhase.Moved && m_SelectedPlacedObject != null && (m_PendingDragSelected || m_IsDraggingSelected))
             {
+                if (!m_IsDraggingSelected)
+                {
+                    if (Vector2.Distance(touch.position, m_DragStartScreenPos) < DragDeadzonePx)
+                        return;
+                    m_IsDraggingSelected = true;
+                }
                 if (TryRaycastRealFloor(touch.position, out Vector3 floorHit, out _))
                 {
                     Vector3 targetPos = floorHit - m_DragOffsetXZ;
                     ApplyMoveToSelectedPlaced(targetPos, m_SelectedPlacedObject.transform.rotation, forceSolve: false);
                 }
             }
-            else if ((touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled) && m_SelectedPlacedObject != null && m_IsDraggingSelected)
+            else if ((touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled) && m_SelectedPlacedObject != null && (m_PendingDragSelected || m_IsDraggingSelected))
             {
+                bool wasDragging = m_IsDraggingSelected;
+                m_PendingDragSelected = false;
                 m_IsDraggingSelected = false;
-                ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, m_SelectedPlacedObject.transform.rotation, forceSolve: true);
-                if (modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid)
+                if (wasDragging)
                 {
-                    m_SelectedPlacedObject.transform.localScale = Vector3.one * m_LastValidSelectedScale;
-                    m_SelectedPlacedObject.transform.SetPositionAndRotation(m_LastValidSelectedPos, m_LastValidSelectedRot);
+                    ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, m_SelectedPlacedObject.transform.rotation, forceSolve: true);
+                    if (modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid)
+                    {
+                        m_SelectedPlacedObject.transform.localScale = Vector3.one * m_LastValidSelectedScale;
+                        m_SelectedPlacedObject.transform.SetPositionAndRotation(m_LastValidSelectedPos, m_LastValidSelectedRot);
+                    }
                 }
             }
         }
@@ -1028,7 +1133,9 @@ namespace ARFurniture.Placement
             m_LastValidSelectedPos = hitRoot.transform.position;
             m_LastValidSelectedRot = hitRoot.transform.rotation;
             m_LastValidSelectedScale = ClampScale(hitRoot.transform.localScale.x, MinScale);
-            m_IsDraggingSelected = true;
+            m_DragStartScreenPos = screenPos;
+            m_PendingDragSelected = true;
+            m_IsDraggingSelected = false;
 
             if (TryRaycastRealFloor(screenPos, out Vector3 h0, out _))
                 m_DragOffsetXZ = new Vector3(h0.x - hitRoot.transform.position.x, 0f, h0.z - hitRoot.transform.position.z);
@@ -1116,9 +1223,11 @@ namespace ARFurniture.Placement
                 ? invalidBoxColor
                 : selectedBoxColor;
             DrawOBBWireframe(obb, col);
+            DrawFloorReticle(obb, col);
             if (dimensionGizmo != null)
             {
-                if (m_ShowDimensionGizmo) dimensionGizmo.UpdateForOBB(obb);
+                bool showDim = m_ShowDimensionGizmo || m_TwoFingerMode == TwoFingerGestureMode.PinchScale;
+                if (showDim) dimensionGizmo.UpdateForOBB(obb);
                 else dimensionGizmo.Hide();
             }
         }
@@ -1159,22 +1268,33 @@ namespace ARFurniture.Placement
                 if (m_SelectedPlacedObject != null)
                     DeselectPlacedItem();
             }
-            else if (Input.GetMouseButton(0) && m_SelectedPlacedObject != null && m_IsDraggingSelected)
+            else if (Input.GetMouseButton(0) && m_SelectedPlacedObject != null && (m_PendingDragSelected || m_IsDraggingSelected))
             {
+                if (!m_IsDraggingSelected)
+                {
+                    if (Vector2.Distance(mPos, m_DragStartScreenPos) < DragDeadzonePx)
+                        return;
+                    m_IsDraggingSelected = true;
+                }
                 if (TryRaycastRealFloor(mPos, out Vector3 floorHit, out _))
                 {
                     Vector3 targetPos = floorHit - m_DragOffsetXZ;
                     ApplyMoveToSelectedPlaced(targetPos, m_SelectedPlacedObject.transform.rotation, forceSolve: false);
                 }
             }
-            else if (Input.GetMouseButtonUp(0) && m_SelectedPlacedObject != null && m_IsDraggingSelected)
+            else if (Input.GetMouseButtonUp(0) && m_SelectedPlacedObject != null && (m_PendingDragSelected || m_IsDraggingSelected))
             {
+                bool wasDragging = m_IsDraggingSelected;
+                m_PendingDragSelected = false;
                 m_IsDraggingSelected = false;
-                ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, m_SelectedPlacedObject.transform.rotation, forceSolve: true);
-                if (modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid)
+                if (wasDragging)
                 {
-                    m_SelectedPlacedObject.transform.localScale = Vector3.one * m_LastValidSelectedScale;
-                    m_SelectedPlacedObject.transform.SetPositionAndRotation(m_LastValidSelectedPos, m_LastValidSelectedRot);
+                    ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, m_SelectedPlacedObject.transform.rotation, forceSolve: true);
+                    if (modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid)
+                    {
+                        m_SelectedPlacedObject.transform.localScale = Vector3.one * m_LastValidSelectedScale;
+                        m_SelectedPlacedObject.transform.SetPositionAndRotation(m_LastValidSelectedPos, m_LastValidSelectedRot);
+                    }
                 }
             }
         }
@@ -1272,9 +1392,11 @@ namespace ARFurniture.Placement
                 ? validBoxColor
                 : (!m_LastEval.IsValid ? invalidBoxColor : (m_LastEval.WasAutoSnapped ? snappedBoxColor : validBoxColor));
             DrawOBBWireframe(previewObb, boxCol);
+            DrawFloorReticle(previewObb, boxCol);
             if (dimensionGizmo != null)
             {
-                if (m_ShowDimensionGizmo) dimensionGizmo.UpdateForOBB(previewObb);
+                bool showDim = m_ShowDimensionGizmo || m_TwoFingerMode == TwoFingerGestureMode.PinchScale;
+                if (showDim) dimensionGizmo.UpdateForOBB(previewObb);
                 else dimensionGizmo.Hide();
             }
         }
@@ -1434,6 +1556,8 @@ namespace ARFurniture.Placement
                 m_PreviewObject.SetActive(visible);
             if (m_ObbWireframe != null && !visible && m_SelectedPlacedObject == null)
                 m_ObbWireframe.enabled = false;
+            if (m_FloorReticle != null && !visible && m_SelectedPlacedObject == null)
+                m_FloorReticle.enabled = false;
         }
 
         private void CreateWireframeRenderer()
@@ -1443,11 +1567,47 @@ namespace ARFurniture.Placement
             m_ObbWireframe = wireObj.AddComponent<LineRenderer>();
             m_ObbWireframe.useWorldSpace = true;
             m_ObbWireframe.loop = false;
-            m_ObbWireframe.startWidth = 0.01f;
-            m_ObbWireframe.endWidth = 0.01f;
+            m_ObbWireframe.startWidth = 0.0045f;
+            m_ObbWireframe.endWidth = 0.0045f;
             m_ObbWireframe.material = new Material(Shader.Find("Sprites/Default"));
             m_ObbWireframe.positionCount = 17;
             m_ObbWireframe.enabled = false;
+        }
+
+        private void CreateFloorReticleRenderer()
+        {
+            GameObject retObj = new GameObject("FloorTargetReticle");
+            retObj.transform.SetParent(transform, false);
+            m_FloorReticle = retObj.AddComponent<LineRenderer>();
+            m_FloorReticle.useWorldSpace = true;
+            m_FloorReticle.loop = true;
+            m_FloorReticle.startWidth = 0.006f;
+            m_FloorReticle.endWidth = 0.006f;
+            m_FloorReticle.material = new Material(Shader.Find("Sprites/Default"));
+            m_FloorReticle.positionCount = 36;
+            m_FloorReticle.enabled = false;
+        }
+
+        private void DrawFloorReticle(in WorldOBB obb, Color color)
+        {
+            if (m_FloorReticle == null) return;
+            float baseY = obb.Center.y - obb.HalfExtents.y + 0.008f;
+            float radius = Mathf.Clamp(Mathf.Max(obb.HalfExtents.x, obb.HalfExtents.z) * 1.08f, 0.20f, 1.80f);
+            const int segs = 36;
+            m_FloorReticle.positionCount = segs;
+            for (int i = 0; i < segs; i++)
+            {
+                float ang = (2f * Mathf.PI * i) / segs;
+                Vector3 pt = new Vector3(
+                    obb.Center.x + radius * Mathf.Cos(ang),
+                    baseY,
+                    obb.Center.z + radius * Mathf.Sin(ang));
+                m_FloorReticle.SetPosition(i, pt);
+            }
+            Color ringCol = new Color(color.r, color.g, color.b, 0.78f);
+            m_FloorReticle.startColor = ringCol;
+            m_FloorReticle.endColor = ringCol;
+            m_FloorReticle.enabled = true;
         }
 
         private void DrawOBBWireframe(in WorldOBB obb, Color color)
@@ -1465,7 +1625,8 @@ namespace ARFurniture.Placement
 
         private bool IsTouchInHudArea(Vector2 screenPos)
         {
-            if (BlockWorldInput) return true;
+            if (BlockWorldInput || Time.realtimeSinceStartup < m_HudTouchCooldownUntil)
+                return true;
             float h = Screen.height;
             float bottomCut = HudBottomBlockedHeightPx > 1f ? HudBottomBlockedHeightPx : h * 0.25f;
             float topCut = HudTopBlockedHeightPx > 1f ? HudTopBlockedHeightPx : h * 0.16f;

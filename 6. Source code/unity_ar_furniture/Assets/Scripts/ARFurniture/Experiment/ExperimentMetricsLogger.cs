@@ -44,6 +44,8 @@ namespace ARFurniture.Experiment
 
         private bool m_TrialRunning;
         private float m_TrialStartTime;
+        private float m_TrialActiveSeconds;
+        private ExperimentMode m_TrialMode = ExperimentMode.ProposedC;
         private int m_TrialCounter;
 
         public float RollingFps => (m_RingCount > 0 && m_RingTimeSum > 1e-5f) ? (m_RingCount / m_RingTimeSum) : 0f;
@@ -63,7 +65,10 @@ namespace ARFurniture.Experiment
             : 0f;
 
         public bool IsTrialRunning => m_TrialRunning;
-        public float ElapsedTrialSeconds => m_TrialRunning ? (Time.realtimeSinceStartup - m_TrialStartTime) : 0f;
+        public ExperimentMode ActiveTrialMode => m_TrialMode;
+        public float ElapsedTrialSeconds => m_TrialRunning
+            ? (m_TrialActiveSeconds > 0f ? m_TrialActiveSeconds : (Time.realtimeSinceStartup - m_TrialStartTime))
+            : 0f;
 
         private string CsvPath => Path.Combine(Application.persistentDataPath, csvFileName);
 
@@ -110,6 +115,8 @@ namespace ARFurniture.Experiment
             {
                 m_TrialFrameCount++;
                 m_TrialTimeSumSec += dtSeconds;
+                // Chi cong thoi gian khung hinh hoat dong (chan buoc nhay khi tam an app nen)
+                m_TrialActiveSeconds += Mathf.Min(dtSeconds, 0.25f);
             }
         }
 
@@ -127,11 +134,15 @@ namespace ARFurniture.Experiment
             return dt99 > 1e-6f ? (1f / dt99) : 0f;
         }
 
-        public void StartTrial()
+        public void StartTrial() => StartTrial(ExperimentMode.ProposedC);
+
+        public void StartTrial(ExperimentMode mode)
         {
             m_TrialCounter++;
             m_TrialRunning = true;
+            m_TrialMode = mode;
             m_TrialStartTime = Time.realtimeSinceStartup;
+            m_TrialActiveSeconds = 0f;
             m_TrialFrameCount = 0;
             m_TrialTimeSumSec = 0f;
             m_SolverTimeSumMs = 0f;
@@ -143,6 +154,12 @@ namespace ARFurniture.Experiment
             m_OutOfBoundsPlacements = 0;
             m_BlockedAttempts = 0;
             m_AutoSnapCount = 0;
+        }
+
+        public void CancelTrial()
+        {
+            m_TrialRunning = false;
+            m_TrialActiveSeconds = 0f;
         }
 
         public void RecordSolverStep(float solveMs)
@@ -176,8 +193,13 @@ namespace ARFurniture.Experiment
         {
             if (!m_TrialRunning) return;
 
-            float taskSec = Time.realtimeSinceStartup - m_TrialStartTime;
+            float taskSec = m_TrialActiveSeconds > 0f
+                ? m_TrialActiveSeconds
+                : (Time.realtimeSinceStartup - m_TrialStartTime);
             m_TrialRunning = false;
+            ExperimentMode loggedMode = m_TrialMode;
+            if (loggedMode != mode)
+                Debug.LogWarning($"[MetricsLogger] Che do ket thuc ({mode}) khac luc bat dau ({loggedMode}); luu theo che do bat dau {loggedMode}.");
 
             float fps1Low = ComputeFps1PercentLow();
             string line = string.Format(
@@ -186,7 +208,7 @@ namespace ARFurniture.Experiment
                 DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                 roomId,
                 m_TrialCounter,
-                mode,
+                loggedMode,
                 AverageFps,
                 fps1Low,
                 AverageFrameTimeMs,
@@ -210,6 +232,11 @@ namespace ARFurniture.Experiment
 
         public void LogRulerMeasurement(float measuredMeters, float groundtruthMeters, bool usedDepthApi)
         {
+            LogRulerMeasurement(measuredMeters, groundtruthMeters, usedDepthApi ? "DepthAPI" : "PlaneRaycastFallback");
+        }
+
+        public void LogRulerMeasurement(float measuredMeters, float groundtruthMeters, string sourceLabel)
+        {
             string path = Path.Combine(Application.persistentDataPath, "ar_ruler_measurements.csv");
             if (!File.Exists(path))
                 File.WriteAllText(path, "timestamp,room_id,measured_m,groundtruth_m,abs_error_cm,rel_error_pct,within_2cm,source\n");
@@ -217,7 +244,7 @@ namespace ARFurniture.Experiment
             float absErrCm = groundtruthMeters > 0f ? Mathf.Abs(measuredMeters - groundtruthMeters) * 100f : 0f;
             float relErrPct = groundtruthMeters > 0f ? 100f * Mathf.Abs(measuredMeters - groundtruthMeters) / groundtruthMeters : 0f;
             int within2cm = (groundtruthMeters > 0f && absErrCm <= 2.0f) ? 1 : 0;
-            string src = usedDepthApi ? "DepthAPI" : "PlaneRaycastFallback";
+            string src = string.IsNullOrEmpty(sourceLabel) ? "PlaneRaycastFallback" : sourceLabel;
 
             string row = string.Format(
                 CultureInfo.InvariantCulture,

@@ -1,6 +1,6 @@
 # Hướng dẫn Build & Cài đặt ứng dụng AR Furniture Placement lên iPhone (iOS / ARKit)
 
-Dự án Unity 6 + AR Foundation (`6.0.8`) đã được cấu hình sẵn gói `com.unity.xr.arkit` (`6.0.8`) và menu dựng tự động cho iOS. Khoảng 95% mã nguồn C# chạy chung cho cả Android (ARCore) và iPhone (ARKit).
+Dự án Unity 6 + AR Foundation (`6.7.1`) đã được cấu hình sẵn gói `com.unity.xr.arkit` (`6.7.1`, đã vá triệt để lỗi xoay 90° `statusBarOrientation` trên iOS 27 / Xcode 27 SDK), khóa hướng dọc `Portrait`, chạy 60 FPS và có menu dựng tự động cho iOS. Khoảng 95% mã nguồn C# chạy chung cho cả Android (ARCore) và iPhone (ARKit).
 
 > **Lưu ý thiết bị iPhone 14 & iPhone dòng Pro:**
 > - **iPhone 14 bản tiêu chuẩn:** Hỗ trợ đầy đủ Apple ARKit (VIO 6-DoF ổn định, `PlaneClassifications` tự nhận biết Sàn/Bàn/Ghế/Sofa, ánh sáng HDR, bóng đổ URP Shadow Catcher, nối thẳng `Thước đo AR -> Khớp kích thước / Gợi ý 1:1`, và nhận diện đồ thật bằng phân tầng mặt phẳng + đám mây điểm 3D). Mô-đun LiDAR (`ARMeshManager`) tự tắt nhẹ nhàng không tốn CPU.

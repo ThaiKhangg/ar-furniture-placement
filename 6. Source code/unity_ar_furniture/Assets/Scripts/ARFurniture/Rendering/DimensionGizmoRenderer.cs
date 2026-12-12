@@ -9,9 +9,9 @@ namespace ARFurniture.Rendering
     /// </summary>
     public class DimensionGizmoRenderer : MonoBehaviour
     {
-        [SerializeField] private float lineWidth = 0.006f;
-        [SerializeField] private float edgeOffsetMeters = 0.06f;
-        [SerializeField] private float tickLengthMeters = 0.035f;
+        [SerializeField] private float lineWidth = 0.0035f;
+        [SerializeField] private float edgeOffsetMeters = 0.09f;
+        [SerializeField] private float tickLengthMeters = 0.032f;
 
         private LineRenderer m_WidthLine;
         private LineRenderer m_DepthLine;
