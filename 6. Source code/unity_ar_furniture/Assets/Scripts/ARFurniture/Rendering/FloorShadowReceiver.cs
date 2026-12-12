@@ -16,7 +16,7 @@ namespace ARFurniture.Rendering
         [SerializeField] private RoomModelBuilder roomModel;
         [SerializeField] private Material shadowReceiverMaterial;
         [SerializeField] private float receiverSizeMeters = 10.0f;
-        [SerializeField] private float floorVerticalOffset = 0.002f;
+        [SerializeField] private float floorVerticalOffset = 0.001f;
 
         private GameObject m_ReceiverQuad;
 

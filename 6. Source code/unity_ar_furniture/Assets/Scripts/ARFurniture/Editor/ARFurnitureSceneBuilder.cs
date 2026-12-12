@@ -672,10 +672,10 @@ namespace ARFurniture.Editor
                     mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
                     mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
                     mat.SetInt("_ZWrite", 0);
-                    mat.renderQueue = (int)RenderQueue.Transparent;
                 }
                 AssetDatabase.CreateAsset(mat, matPath);
             }
+            mat.renderQueue = (int)RenderQueue.Transparent - 2; // 2998: tren bong dong URP (2995) va san AR (2990)
             if (shadowTex != null)
             {
                 if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", shadowTex);
@@ -788,11 +788,11 @@ namespace ARFurniture.Editor
                     Object.DestroyImmediate(box.GetComponent<Collider>());
                 }
 
-                // Them mat phang bong tiep xuc (Shadow-only quad) sat mat san y=0.002m
+                // Them mat phang bong tiep xuc (Shadow-only quad) sat mat san y=0.003m (tranh Z-fighting voi ShadowReceiver 0.001m)
                 GameObject shadowQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 shadowQuad.name = "ContactShadowPlane";
                 shadowQuad.transform.SetParent(root.transform, false);
-                shadowQuad.transform.localPosition = new Vector3(0f, 0.002f, 0f);
+                shadowQuad.transform.localPosition = new Vector3(0f, 0.003f, 0f);
                 shadowQuad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 shadowQuad.transform.localScale = new Vector3(metaComp.halfExtents.x * 2.25f, metaComp.halfExtents.z * 2.25f, 1f);
                 Object.DestroyImmediate(shadowQuad.GetComponent<Collider>());
@@ -828,8 +828,8 @@ namespace ARFurniture.Editor
                 planeMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
                 planeMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
                 planeMat.SetInt("_ZWrite", 0);
-                planeMat.renderQueue = (int)RenderQueue.Transparent;
             }
+            planeMat.renderQueue = (int)RenderQueue.Transparent - 10; // 2990: duoi bong do URP (2995) va bong tiep xuc (2998)
             EditorUtility.SetDirty(planeMat);
             return planeMat;
         }

@@ -107,9 +107,20 @@ namespace ARFurniture.Rendering
             if (m_MainLight == null) return;
 
             // 1. Nguon sang dinh huong chinh (Environmental HDR)
+            // Dam bao huong den luon chieu xuong san it nhat ~20 do (y <= -0.35) de bong do URP khong bi mat/keo dai vo han
             if (lightData.mainLightDirection.HasValue)
             {
-                m_MainLight.transform.rotation = Quaternion.LookRotation(lightData.mainLightDirection.Value);
+                Vector3 dir = lightData.mainLightDirection.Value;
+                if (dir.sqrMagnitude > 1e-4f)
+                {
+                    dir.Normalize();
+                    if (dir.y > -0.35f)
+                    {
+                        dir.y = -0.35f;
+                        dir.Normalize();
+                    }
+                    m_MainLight.transform.rotation = Quaternion.LookRotation(dir);
+                }
             }
 
             if (lightData.mainLightColor.HasValue)

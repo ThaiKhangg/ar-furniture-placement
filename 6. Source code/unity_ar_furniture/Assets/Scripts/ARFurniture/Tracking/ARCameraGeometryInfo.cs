@@ -134,9 +134,11 @@ namespace ARFurniture.Tracking
             float dv;
             if (hasDisplayMatrix)
             {
-                Vector3 mapped = displayMatrix.MultiplyPoint3x4(new Vector3(viewportUV.x, viewportUV.y, 1f));
-                du = mapped.x;
-                dv = mapped.y;
+                // _UnityDisplayTransform (displayMatrix) trong ARCore/ARKit la row-major:
+                // Shader chinh thuc dung: mul(float4(u, v, 1.0, 0.0), _UnityDisplayTransform).xy
+                // Tuong duong v^T * M trong C# (m00/m10/m20 cho du, m01/m11/m21 cho dv)
+                du = viewportUV.x * displayMatrix.m00 + viewportUV.y * displayMatrix.m10 + displayMatrix.m20;
+                dv = viewportUV.x * displayMatrix.m01 + viewportUV.y * displayMatrix.m11 + displayMatrix.m21;
             }
             else
             {

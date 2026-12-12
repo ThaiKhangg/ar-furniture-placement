@@ -11,7 +11,7 @@ Shader "ARFurniture/TransparentShadowReceiver"
         Tags
         {
             "RenderPipeline" = "UniversalPipeline"
-            "Queue" = "Transparent"
+            "Queue" = "Transparent-5"
             "RenderType" = "Transparent"
         }
 

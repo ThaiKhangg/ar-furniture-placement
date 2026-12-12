@@ -57,8 +57,11 @@ namespace ARFurniture.Tracking
 
         private bool m_HasPendingFirstCorner;
         private Vector3 m_PendingFirstCorner;
+        private float m_LastRoomTapTime = -10f;
         private LineRenderer m_RoomOutline;
+        private GameObject m_PendingMarker;
         private int m_NextStaticId = -1000;
+        private const float MinRoomTapIntervalSec = 0.20f;
 
         public bool IsRoomClosed { get; private set; }
         public float MedianFloorY { get; private set; }
@@ -77,6 +80,10 @@ namespace ARFurniture.Tracking
 
         public void AddRoomCorner(Vector3 worldPos)
         {
+            if (Application.isPlaying && Time.realtimeSinceStartup - m_LastRoomTapTime < MinRoomTapIntervalSec)
+                return;
+            m_LastRoomTapTime = Time.realtimeSinceStartup;
+
             if (IsRoomClosed)
             {
                 ClearRoomPolygonOnly();
@@ -104,14 +111,20 @@ namespace ARFurniture.Tracking
         /// </summary>
         public bool AddForbiddenZoneTap(Vector3 worldPos)
         {
+            if (Application.isPlaying && Time.realtimeSinceStartup - m_LastRoomTapTime < MinRoomTapIntervalSec)
+                return false;
+            m_LastRoomTapTime = Time.realtimeSinceStartup;
+
             if (!m_HasPendingFirstCorner)
             {
                 m_PendingFirstCorner = worldPos;
                 m_HasPendingFirstCorner = true;
+                ShowPendingMarker(worldPos, new Color(0.95f, 0.35f, 0.15f, 1f));
                 return false;
             }
 
             m_HasPendingFirstCorner = false;
+            HidePendingMarker();
             AddForbiddenZoneFromCorners(m_PendingFirstCorner, worldPos);
             SaveToJson();
             return true;
@@ -138,14 +151,20 @@ namespace ARFurniture.Tracking
         /// </summary>
         public bool AddWalkwayTap(Vector3 worldPos)
         {
+            if (Application.isPlaying && Time.realtimeSinceStartup - m_LastRoomTapTime < MinRoomTapIntervalSec)
+                return false;
+            m_LastRoomTapTime = Time.realtimeSinceStartup;
+
             if (!m_HasPendingFirstCorner)
             {
                 m_PendingFirstCorner = worldPos;
                 m_HasPendingFirstCorner = true;
+                ShowPendingMarker(worldPos, new Color(0.95f, 0.82f, 0.15f, 1f));
                 return false;
             }
 
             m_HasPendingFirstCorner = false;
+            HidePendingMarker();
             AddWalkwayFromEndpoints(m_PendingFirstCorner, worldPos);
             SaveToJson();
             return true;
@@ -167,6 +186,7 @@ namespace ARFurniture.Tracking
         public void CancelPendingTap()
         {
             m_HasPendingFirstCorner = false;
+            HidePendingMarker();
         }
 
         public void ClearAllRoomData()
@@ -181,6 +201,11 @@ namespace ARFurniture.Tracking
             }
             m_ObstacleLines.Clear();
             m_HasPendingFirstCorner = false;
+            HidePendingMarker();
+            if (Application.isPlaying && File.Exists(JsonPath))
+            {
+                try { File.Delete(JsonPath); } catch { }
+            }
         }
 
         private void ClearRoomPolygonOnly()
@@ -420,6 +445,41 @@ namespace ARFurniture.Tracking
             Array.Sort(ys);
             int mid = ys.Length / 2;
             return (ys.Length % 2 == 1) ? ys[mid] : 0.5f * (ys[mid - 1] + ys[mid]);
+        }
+
+        private void ShowPendingMarker(Vector3 worldPos, Color col)
+        {
+            if (!Application.isPlaying) return;
+            if (m_PendingMarker == null)
+            {
+                m_PendingMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                m_PendingMarker.name = "RoomPendingCornerMarker";
+                m_PendingMarker.transform.SetParent(transform, false);
+                m_PendingMarker.transform.localScale = Vector3.one * 0.036f;
+                Collider c = m_PendingMarker.GetComponent<Collider>();
+                if (c != null) Destroy(c);
+                MeshRenderer mr = m_PendingMarker.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                    mr.sharedMaterial = new Material(sh);
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            MeshRenderer r = m_PendingMarker.GetComponent<MeshRenderer>();
+            if (r != null && r.sharedMaterial != null)
+            {
+                if (r.sharedMaterial.HasProperty("_BaseColor")) r.sharedMaterial.SetColor("_BaseColor", col);
+                else r.sharedMaterial.color = col;
+            }
+            m_PendingMarker.transform.position = worldPos + Vector3.up * 0.02f;
+            m_PendingMarker.SetActive(true);
+        }
+
+        private void HidePendingMarker()
+        {
+            if (m_PendingMarker != null)
+                m_PendingMarker.SetActive(false);
         }
 
         private void EnsureRoomOutlineRenderer()

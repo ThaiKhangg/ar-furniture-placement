@@ -7,7 +7,7 @@ Thư mục này chứa toàn bộ mã nguồn của đồ án 5.1, xây dựng t
 ```text
 6. Source code/
 ├── builds/
-│   └── ARFurniturePlacement.apk       # Bản cài Android v4.2 (38 MB, ARM64, API 24+, ARCore 6.7.1, 60 FPS, khóa dọc)
+│   └── ARFurniturePlacement.apk       # Bản cài Android v4.3 (38 MB, ARM64, API 24+, ARCore 6.7.1, 60 FPS, khóa dọc)
 ├── Huong_dan_Cai_dat_va_Chay_thu_Android.pdf # Hướng dẫn cài APK & đo thực nghiệm trên Android
 ├── HUONG_DAN_BUILD_IOS.md             # Hướng dẫn build trực tiếp lên iPhone (iOS ARKit) qua MacBook + Xcode
 ├── offline_preprocess/                # Giai đoạn Offline (Python + NumPy + Pillow)
@@ -34,7 +34,7 @@ Thư mục này chứa toàn bộ mã nguồn của đồ án 5.1, xây dựng t
 │   │   │   ├── Rendering/             # DepthOcclusionSetup.cs, FloorShadowReceiver.cs, DimensionGizmoRenderer.cs (Thước 3D OBB)
 │   │   │   ├── Experiment/            # ExperimentModeSwitcher.cs (A/B/C, Phòng S, Thước đo), ExperimentMetricsLogger.cs
 │   │   │   ├── UI/                    # ARFurnitureHUD.cs (tiếng Việt có dấu, safeArea, Tâm chiếu, Bố cục, Danh mục 8 mẫu, Gợi ý sau đo)
-│   │   │   └── Editor/                # ARFurnitureSceneBuilder.cs (Android + iOS ARKit/LiDAR), ARFurnitureEditModeTests.cs (14 Unit Test C#)
+│   │   │   └── Editor/                # ARFurnitureSceneBuilder.cs (Android + iOS ARKit/LiDAR), ARFurnitureEditModeTests.cs (15 Unit Test C#)
 │   │   └── StreamingAssets/ARFurnitureData/   # Đồng bộ 8 tệp .glb (nhúng texture) + furniture_catalog.json
 │   ├── Packages/manifest.json         # Bao gồm com.unity.xr.arcore và com.unity.xr.arkit (6.7.1, tương thích iOS 27 / Xcode 27)
 │   └── ProjectSettings/
@@ -46,7 +46,7 @@ Thư mục này chứa toàn bộ mã nguồn của đồ án 5.1, xây dựng t
 ## Phân biệt rõ dữ liệu thật và kết quả mô phỏng
 
 - **Dữ liệu 3D thật (Offline):** 8 mẫu nội thất trong `5. Data/raw_models/` và `processed_models/` là mô hình 3D thật bản quyền **CC0 1.0** từ *Poly Haven* (`sofa_03`, `CoffeeTable_01`, `ArmChair_01`, `ClassicConsole_01`, `round_wooden_table_01`, `wooden_bookshelf_worn`, `GothicBed_01`, `ClassicNightstand_01`), có đầy đủ `source_url`, `license`, 16 ảnh texture Diffuse/Normal và số liệu rút gọn QEM thật trong `5. Data/reports/qem_decimation_report.csv`.
-- **Kiểm thử thuật toán (C# EditMode & mô phỏng Python):** 14 Unit Test C# (`ARFurnitureEditModeTests.cs`) chạy trực tiếp trên mã C# Unity đạt 14/14; số liệu A/B/C trong `5. Data/reports/algorithm_benchmark_summary.csv` là **kết quả kiểm thử thuật toán bằng mô phỏng** (không phải số đo trên thiết bị thật).
+- **Kiểm thử thuật toán (C# EditMode & mô phỏng Python):** 15 Unit Test C# (`ARFurnitureEditModeTests.cs`) chạy trực tiếp trên mã C# Unity đạt 15/15; số liệu A/B/C trong `5. Data/reports/algorithm_benchmark_summary.csv` là **kết quả kiểm thử thuật toán bằng mô phỏng** (không phải số đo trên thiết bị thật).
 - **Thực nghiệm trên điện thoại thật:** Các tệp CSV xuất từ ứng dụng trên máy Android/iOS thật được lưu riêng tại `5. Data/real_logs/` và tổng hợp bằng `analyze_real_logs.py`.
 
 ## 1. Cài đặt bản v4 trên Android và iOS
@@ -91,6 +91,6 @@ python3 "6. Source code/verification_tests/analyze_real_logs.py"
 1. Sao chép hoặc clone dự án vào đường dẫn **không có dấu tiếng Việt** (để tránh lỗi Android Gradle BuildPipeline).
 2. Mở thư mục `6. Source code/unity_ar_furniture/` bằng **Unity 6.0 LTS (`6000.0.85f2`)** có cài **Android Build Support** (hoặc **iOS Build Support** trên macOS).
 3. Trên thanh menu Unity Editor:
-   - `AR Furniture -> 4. Run C# EditMode Self-Tests`: chạy trực tiếp 14 Unit Test C# kiểm thử `OBBSATCollision`, `FloorBoundaryChecker`, `RoomModelBuilder`, `RoomPlaneTracker`, `ConstraintPlacementSolver`, `ARCameraGeometryInfo`, `RoomLayoutStorage`, `ARRulerController` (đối chiếu khe đo & gợi ý `1:1`), `LiDARMeshObstacleProvider` và `ExperimentMetricsLogger`.
+   - `AR Furniture -> 4. Run C# EditMode Self-Tests`: chạy trực tiếp 15 Unit Test C# kiểm thử `OBBSATCollision`, `FloorBoundaryChecker`, `RoomModelBuilder`, `RoomPlaneTracker`, `ConstraintPlacementSolver`, `ARCameraGeometryInfo`, `RoomLayoutStorage`, `ARRulerController` (đối chiếu khe đo & gợi ý `1:1`), `LiDARMeshObstacleProvider` và `ExperimentMetricsLogger`.
    - `AR Furniture -> 3. Build Android APK`: dựng lại toàn bộ 8 Prefab, vật liệu Shadow Catcher, Scene AR và xuất tệp `.apk`.
    - `AR Furniture -> 6. Build iOS Xcode Project`: cấu hình ARKit iOS và xuất dự án Xcode (trên macOS).

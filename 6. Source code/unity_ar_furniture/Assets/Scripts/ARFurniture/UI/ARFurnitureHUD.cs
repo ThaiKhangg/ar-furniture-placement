@@ -110,39 +110,55 @@ namespace ARFurniture.UI
                 DrawFloating3DDimensionLabels();
             }
 
-            // === 1. THE TRANG THAI PHIA TREN (GON GANG, DE NHIN) ===
-            float topCardH = Mathf.Clamp(h * 0.095f, 92f, 146f);
+            // === 1. THE TRANG THAI PHIA TREN (DU CHIEU CAO CHO 3 DONG, KHONG CAT CHU) ===
+            float topCardH = Mathf.Clamp(h * 0.112f, 114f, 168f);
             Rect topRect = new Rect(usableX, safeTop + 6f, usableW, topCardH);
             GUI.Box(topRect, GUIContent.none, m_CardStyle);
             DrawTopStatusContent(topRect);
 
-            // Hang 5 nut phu nho gon: Tam chieu, Bo cuc, Luoi san, Thuoc 3D, Buoc xoay
+            // Hang nut phu nho gon (chi hien nut phu hop voi cong cu hien tai de man hinh gon sach)
             float miniH = Mathf.Clamp(btnH * 0.58f, 34f, 50f);
             float miniY = topRect.yMax + 5f;
-            float m5 = (usableW - 4f * gap) / 5f;
-
-            if (HudButton(new Rect(usableX, miniY, m5, miniH), "Tâm chiếu", m_ShowCameraDebugPanel ? m_BtnMiniActive : m_BtnMini))
-            {
-                m_ShowCameraDebugPanel = !m_ShowCameraDebugPanel;
-            }
-            if (HudButton(new Rect(usableX + (m5 + gap), miniY, m5, miniH), "Bố cục", m_ShowLayoutPanel ? m_BtnMiniActive : m_BtnMini))
-            {
-                m_ShowLayoutPanel = !m_ShowLayoutPanel;
-                if (m_ShowLayoutPanel) m_ShowCatalogDrawer = false;
-            }
+            bool inPlacementTool = modeSwitcher == null || modeSwitcher.CurrentTool == InteractionTool.FurniturePlacement;
             bool planesOn = placementController == null || placementController.ShowPlaneVisuals;
-            if (HudButton(new Rect(usableX + 2f * (m5 + gap), miniY, m5, miniH), planesOn ? "Lưới: Bật" : "Lưới: Ẩn", planesOn ? m_BtnMiniActive : m_BtnMini))
+
+            if (inPlacementTool)
             {
-                placementController?.TogglePlaneVisuals();
+                float m5 = (usableW - 4f * gap) / 5f;
+                if (HudButton(new Rect(usableX, miniY, m5, miniH), "Tâm chiếu", m_ShowCameraDebugPanel ? m_BtnMiniActive : m_BtnMini))
+                {
+                    m_ShowCameraDebugPanel = !m_ShowCameraDebugPanel;
+                }
+                if (HudButton(new Rect(usableX + (m5 + gap), miniY, m5, miniH), "Bố cục", m_ShowLayoutPanel ? m_BtnMiniActive : m_BtnMini))
+                {
+                    m_ShowLayoutPanel = !m_ShowLayoutPanel;
+                    if (m_ShowLayoutPanel) m_ShowCatalogDrawer = false;
+                }
+                if (HudButton(new Rect(usableX + 2f * (m5 + gap), miniY, m5, miniH), planesOn ? "Lưới: Bật" : "Lưới: Ẩn", planesOn ? m_BtnMiniActive : m_BtnMini))
+                {
+                    placementController?.TogglePlaneVisuals();
+                }
+                bool gizmoOn = placementController != null && placementController.ShowDimensionGizmo;
+                if (HudButton(new Rect(usableX + 3f * (m5 + gap), miniY, m5, miniH), gizmoOn ? "Cỡ 3D: Bật" : "Cỡ 3D: Tắt", gizmoOn ? m_BtnMiniActive : m_BtnMini))
+                {
+                    placementController?.ToggleDimensionGizmo();
+                }
+                if (HudButton(new Rect(usableX + 4f * (m5 + gap), miniY, m5, miniH), m_FineRotateMode ? "Xoay: 1°" : "Xoay: 15°", m_FineRotateMode ? m_BtnMiniActive : m_BtnMini))
+                {
+                    m_FineRotateMode = !m_FineRotateMode;
+                }
             }
-            bool gizmoOn = placementController != null && placementController.ShowDimensionGizmo;
-            if (HudButton(new Rect(usableX + 3f * (m5 + gap), miniY, m5, miniH), gizmoOn ? "Thước: Bật" : "Thước: Tắt", gizmoOn ? m_BtnMiniActive : m_BtnMini))
+            else
             {
-                placementController?.ToggleDimensionGizmo();
-            }
-            if (HudButton(new Rect(usableX + 4f * (m5 + gap), miniY, m5, miniH), m_FineRotateMode ? "Xoay: 1°" : "Xoay: 15°", m_FineRotateMode ? m_BtnMiniActive : m_BtnMini))
-            {
-                m_FineRotateMode = !m_FineRotateMode;
+                float m2 = (usableW - gap) / 2f;
+                if (HudButton(new Rect(usableX, miniY, m2, miniH), "Tâm chiếu", m_ShowCameraDebugPanel ? m_BtnMiniActive : m_BtnMini))
+                {
+                    m_ShowCameraDebugPanel = !m_ShowCameraDebugPanel;
+                }
+                if (HudButton(new Rect(usableX + m2 + gap, miniY, m2, miniH), planesOn ? "Lưới sàn: Bật" : "Lưới sàn: Ẩn", planesOn ? m_BtnMiniActive : m_BtnMini))
+                {
+                    placementController?.TogglePlaneVisuals();
+                }
             }
 
             float topBlockedBottom = miniY + miniH + 6f;
@@ -393,11 +409,17 @@ namespace ARFurniture.UI
 
             bool isRoom = modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.RoomSetup;
             if (HudButton(new Rect(x + 3f * (c5 + gap), y, c5, btnH), isRoom ? "Thoát S" : "Phòng S", isRoom ? m_BtnActive : m_BtnNormal))
+            {
+                roomModel?.CancelPendingTap();
                 modeSwitcher?.ToggleRoomSetupTool();
+            }
 
             bool isRuler = modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.ARRuler;
             if (HudButton(new Rect(x + 4f * (c5 + gap), y, c5, btnH), isRuler ? "Thoát Đo" : "Thước đo", isRuler ? m_BtnActive : m_BtnNormal))
+            {
+                roomModel?.CancelPendingTap();
                 modeSwitcher?.ToggleRulerTool();
+            }
         }
 
         private void DrawPlacementButtons(float x, float w, float row2Y, float row3Y, float btnH, float gap)
@@ -601,18 +623,30 @@ namespace ARFurniture.UI
             RoomSetupStep step = modeSwitcher != null ? modeSwitcher.CurrentRoomStep : RoomSetupStep.RoomCorners;
 
             if (HudButton(new Rect(x, row2Y, c3, btnH), "1. Góc phòng", step == RoomSetupStep.RoomCorners ? m_BtnActive : m_BtnNormal))
+            {
+                roomModel?.CancelPendingTap();
                 modeSwitcher?.SetRoomStep(RoomSetupStep.RoomCorners);
+            }
             if (HudButton(new Rect(x + (c3 + gap), row2Y, c3, btnH), "2. Vùng cấm", step == RoomSetupStep.ForbiddenZone ? m_BtnActive : m_BtnNormal))
+            {
+                roomModel?.CancelPendingTap();
                 modeSwitcher?.SetRoomStep(RoomSetupStep.ForbiddenZone);
+            }
             if (HudButton(new Rect(x + 2f * (c3 + gap), row2Y, c3, btnH), "3. Làn đi 0.9m", step == RoomSetupStep.WalkwayLane ? m_BtnActive : m_BtnNormal))
+            {
+                roomModel?.CancelPendingTap();
                 modeSwitcher?.SetRoomStep(RoomSetupStep.WalkwayLane);
+            }
 
             if (HudButton(new Rect(x, row3Y, c3, btnH), "Đóng phòng", m_BtnPrimary))
                 roomModel?.CloseRoomPolygon();
             if (HudButton(new Rect(x + (c3 + gap), row3Y, c3, btnH), "Xóa phòng S", m_BtnDanger))
                 roomModel?.ClearAllRoomData();
             if (HudButton(new Rect(x + 2f * (c3 + gap), row3Y, c3, btnH), "Xong -> Đặt đồ", m_BtnNormal))
+            {
+                roomModel?.CancelPendingTap();
                 modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
+            }
         }
 
         private float DrawRulerFitRecommendationPanel(float x, float w, float bottomY, float btnH, float gap)
@@ -769,19 +803,23 @@ namespace ARFurniture.UI
             if (modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.ARRuler)
             {
                 statusColor = new Color(0.55f, 0.88f, 1.0f, 1f);
-                return (arRuler != null && arRuler.HasMeasurement)
-                    ? "Đã đo xong khe trống - Bấm gợi ý bên dưới để tự khớp kích thước hoặc chọn mẫu vừa 1:1"
-                    : "Mẹo: Đo 2 mép khe trống để hệ thống tự gợi ý mẫu vừa 1:1 hoặc thu nhỏ đúng cỡ";
+                if (arRuler != null && arRuler.HasMeasurement)
+                    return "Đã đo xong - Chọn gợi ý bên dưới để đặt vừa khe";
+                if (arRuler != null && arRuler.HasPointAOnly)
+                    return "Đã chấm Điểm A (chấm xanh) - Chạm tiếp Điểm B";
+                return "Chạm 2 mép khe trống để đo & gợi ý cỡ đồ vừa 1:1";
             }
 
             if (modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.RoomSetup)
             {
                 statusColor = new Color(0.98f, 0.84f, 0.35f, 1f);
+                if (roomModel != null && roomModel.HasPendingSecondTap)
+                    return "Đã chấm Điểm 1 (chấm màu) - Chạm tiếp Điểm 2 đối diện";
                 return modeSwitcher.CurrentRoomStep switch
                 {
-                    RoomSetupStep.RoomCorners => "Bước 1: Chạm lần lượt các góc sàn thực tế rồi bấm 'Đóng phòng'",
-                    RoomSetupStep.ForbiddenZone => "Bước 2: Chạm 2 góc chéo quanh đồ thật (giường, bàn, tủ) để khóa vùng cấm",
-                    _ => "Bước 3: Chạm 2 điểm từ cửa vào để giữ làn đi rộng 0.9m"
+                    RoomSetupStep.RoomCorners => "Bước 1: Chạm các góc sàn thực rồi bấm 'Đóng phòng'",
+                    RoomSetupStep.ForbiddenZone => "Bước 2: Chạm 2 góc chéo quanh đồ thật để khóa vùng cấm",
+                    _ => "Bước 3: Chạm 2 điểm từ cửa vào để giữ làn đi 0.9m"
                 };
             }
 

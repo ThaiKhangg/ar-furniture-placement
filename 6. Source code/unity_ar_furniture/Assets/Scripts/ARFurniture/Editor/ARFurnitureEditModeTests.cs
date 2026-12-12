@@ -350,6 +350,18 @@ namespace ARFurniture.Editor
             Assert.IsTrue(ok);
             Assert.AreEqual(80, px);
             Assert.AreEqual(60, py);
+
+            // Kiem tra ma tran displayMatrix row-major xoay Portrait 90 do + tinh tien (m20/m21):
+            // mul((u, v, 1, 0), M) -> du = v, dv = 1 - u (tuc m10=1, m01=-1, m21=1)
+            Matrix4x4 rotPortrait = Matrix4x4.zero;
+            rotPortrait.m10 = 1f;
+            rotPortrait.m01 = -1f;
+            rotPortrait.m21 = 1f;
+            bool okRot = ARCameraGeometryInfo.ViewportToDepthPixel(
+                new Vector2(0.25f, 0.80f), rotPortrait, true, 101, 101, out int rpx, out int rpy);
+            Assert.IsTrue(okRot, "displayMatrix row-major xoay 90 do Portrait phai anh xa hop le");
+            Assert.AreEqual(80, rpx, "du phai bang v = 0.80 -> pixel 80");
+            Assert.AreEqual(75, rpy, "dv phai bang 1 - u = 0.75 -> pixel 75");
         }
 
         [Test]
@@ -560,6 +572,32 @@ namespace ARFurniture.Editor
             }
         }
 
+        [Test]
+        public void MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate()
+        {
+            GameObject go = new GameObject("TestTrialSafety");
+            try
+            {
+                ExperimentMetricsLogger logger = go.AddComponent<ExperimentMetricsLogger>();
+                logger.StartTrial(ExperimentMode.ProposedB);
+                Assert.IsTrue(logger.IsTrialRunning);
+                Assert.AreEqual(ExperimentMode.ProposedB, logger.ActiveTrialMode);
+
+                // 10 khung 60 FPS + 1 khung nhay lon 1.5s (khi an app nen -> bi cat con toi da 0.25s)
+                for (int i = 0; i < 10; i++) logger.RecordFrameDelta(1f / 60f);
+                logger.RecordFrameDelta(1.5f);
+                Assert.Less(logger.ElapsedTrialSeconds, 0.50f, "Thoi gian an app nen khong duoc lam tang vot task_time_s");
+
+                logger.CancelTrial();
+                Assert.IsFalse(logger.IsTrialRunning);
+                Assert.GreaterOrEqual(ARRulerController.MinValidSpanMeters, 0.05f);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [MenuItem("AR Furniture/4. Run C# EditMode Self-Tests")]
         public static void RunEditModeSelfTestsBatch()
         {
@@ -580,6 +618,7 @@ namespace ARFurniture.Editor
                 (nameof(RulerSpanFitAssessment_AndCatalogFullScaleSuggestions_Accurate), suite.RulerSpanFitAssessment_AndCatalogFullScaleSuggestions_Accurate),
                 (nameof(LiDARMeshObstacle_HeightFilteringAndRotatedOBB_Accurate), suite.LiDARMeshObstacle_HeightFilteringAndRotatedOBB_Accurate),
                 (nameof(MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles), suite.MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles),
+                (nameof(MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate), suite.MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate),
             };
 
             int passed = 0;
