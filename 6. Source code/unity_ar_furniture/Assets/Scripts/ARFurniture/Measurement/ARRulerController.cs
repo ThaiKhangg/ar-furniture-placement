@@ -461,32 +461,52 @@ namespace ARFurniture.Measurement
             return root;
         }
 
+        private static Mesh s_DiscMesh;
+
+        private static Mesh GetOrCreateFlatDiscMesh()
+        {
+            if (s_DiscMesh != null) return s_DiscMesh;
+            const int segs = 28;
+            Vector3[] verts = new Vector3[segs + 1];
+            int[] tris = new int[segs * 3];
+            verts[0] = Vector3.zero;
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (2f * Mathf.PI * i) / segs;
+                verts[i + 1] = new Vector3(Mathf.Sin(a) * 0.5f, 0f, Mathf.Cos(a) * 0.5f);
+                int next = (i + 1) % segs + 1;
+                tris[i * 3] = 0;
+                tris[i * 3 + 1] = i + 1;
+                tris[i * 3 + 2] = next;
+            }
+            s_DiscMesh = new Mesh { name = "RulerFloorDiscMesh" };
+            s_DiscMesh.vertices = verts;
+            s_DiscMesh.triangles = tris;
+            s_DiscMesh.RecalculateNormals();
+            s_DiscMesh.RecalculateBounds();
+            return s_DiscMesh;
+        }
+
         private static void CreateFloorDisc(Transform parent, string name, float diameter, float yOffset, Color color)
         {
-            GameObject cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            cyl.name = name;
-            cyl.transform.SetParent(parent, false);
-            cyl.transform.localPosition = new Vector3(0f, yOffset, 0f);
-            cyl.transform.localScale = new Vector3(diameter, 0.0015f, diameter);
+            // Dung luoi dia tron thuan (khong dung PrimitiveType.Cylinder de tranh loi strip CapsuleCollider tren iOS IL2CPP)
+            GameObject disc = new GameObject(name);
+            disc.transform.SetParent(parent, false);
+            disc.transform.localPosition = new Vector3(0f, yOffset, 0f);
+            disc.transform.localScale = new Vector3(diameter, 1f, diameter);
 
-            Collider col = cyl.GetComponent<Collider>();
-            if (col != null)
-            {
-                if (Application.isPlaying) Destroy(col);
-                else DestroyImmediate(col);
-            }
+            MeshFilter mf = disc.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetOrCreateFlatDiscMesh();
 
-            MeshRenderer mr = cyl.GetComponent<MeshRenderer>();
-            if (mr != null)
-            {
-                Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-                Material m = new Material(sh);
-                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
-                else m.color = color;
-                mr.sharedMaterial = m;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-            }
+            MeshRenderer mr = disc.AddComponent<MeshRenderer>();
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            Material m = new Material(sh);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            else m.color = color;
+            if (m.HasProperty("_Cull")) m.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mr.sharedMaterial = m;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
         }
 
         private void UpdateVisuals()

@@ -291,6 +291,7 @@ namespace ARFurniture.Editor
             PlayerSettings.iOS.requiresFullScreen = true;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
             PlayerSettings.SetArchitecture(NamedBuildTarget.iOS, 1); // ARM64
+            EnsureScriptingDefine(NamedBuildTarget.iOS, "UNITY_XR_ARKIT_LOADER_ENABLED");
             ApplyPortraitLockSettings();
 
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
@@ -328,10 +329,20 @@ namespace ARFurniture.Editor
                 options = BuildOptions.None
             };
 
+            // Dam bao ARKitBuildProcessor.loaderEnabled = true ke ca khi chay Unity CLI -batchmode
+            ForceEnableARKitBuildProcessorFlag();
+
             BuildReport report = BuildPipeline.BuildPlayer(opts);
             if (report.summary.result == BuildResult.Succeeded)
             {
-                Debug.Log($"[ARFurnitureSceneBuilder] XUAT XCODE PROJECT THANH CONG: {outDir}");
+                bool hasLibArkit = Directory.GetFiles(outDir, "libUnityARKit.a", SearchOption.AllDirectories).Length > 0;
+                if (!hasLibArkit)
+                {
+                    Debug.LogError($"[ARFurnitureSceneBuilder] LOI NGHIEM TRONG: Thu muc Xcode khong chua libUnityARKit.a! Kiem tra Scripting Define UNITY_XR_ARKIT_LOADER_ENABLED.");
+                    if (Application.isBatchMode) EditorApplication.Exit(1);
+                    return;
+                }
+                Debug.Log($"[ARFurnitureSceneBuilder] XUAT XCODE PROJECT THANH CONG (da xac thuc libUnityARKit.a): {outDir}");
                 if (Application.isBatchMode) EditorApplication.Exit(0);
             }
             else
@@ -581,10 +592,43 @@ namespace ARFurniture.Editor
                 Debug.Log($"[ARFurnitureSceneBuilder] Gan ARKitLoader cho iOS: {assigned}");
             }
 
+            // Dam bao ARKitSettings yeu cau ARKit de PostProcessor ghi "arkit" vao Info.plist
+            string arkitSettingsPath = $"{XRSettingsDir}/ARKitSettings.asset";
+            UnityEditor.XR.ARKit.ARKitSettings arkitSettings = AssetDatabase.LoadAssetAtPath<UnityEditor.XR.ARKit.ARKitSettings>(arkitSettingsPath);
+            if (arkitSettings == null)
+            {
+                arkitSettings = ScriptableObject.CreateInstance<UnityEditor.XR.ARKit.ARKitSettings>();
+                AssetDatabase.CreateAsset(arkitSettings, arkitSettingsPath);
+            }
+            arkitSettings.requirement = UnityEditor.XR.ARKit.ARKitSettings.Requirement.Required;
+            EditorUtility.SetDirty(arkitSettings);
+
             EditorUtility.SetDirty(perBuildTarget);
             EditorUtility.SetDirty(iosGeneral);
             EditorUtility.SetDirty(iosManager);
             AssetDatabase.SaveAssets();
+        }
+
+        private static void EnsureScriptingDefine(NamedBuildTarget target, string symbol)
+        {
+            string current = PlayerSettings.GetScriptingDefineSymbols(target);
+            var list = new List<string>(string.IsNullOrEmpty(current) ? System.Array.Empty<string>() : current.Split(';'));
+            list.RemoveAll(string.IsNullOrWhiteSpace);
+            if (!list.Contains(symbol))
+            {
+                list.Add(symbol);
+                PlayerSettings.SetScriptingDefineSymbols(target, string.Join(";", list));
+            }
+        }
+
+        private static void ForceEnableARKitBuildProcessorFlag()
+        {
+            var t = System.Type.GetType("UnityEditor.XR.ARKit.ARKitBuildProcessor, Unity.XR.ARKit.Editor");
+            if (t != null)
+            {
+                var field = t.GetField("loaderEnabled", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (field != null) field.SetValue(null, true);
+            }
         }
 
         private static void ApplyPortraitLockSettings()

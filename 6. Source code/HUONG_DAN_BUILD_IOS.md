@@ -109,8 +109,13 @@ echo "EXIT_CODE=$?"
 grep -E "XUAT XCODE|error CS|Shader error|Exception:" /tmp/unity_ios_build_v52.log | tail -n 30
 ```
 
-Khi thấy dòng `XUAT XCODE PROJECT THANH CONG` và `EXIT_CODE=0`, kiểm tra nhanh 2 tệp trong dự án Xcode vừa xuất:
+Khi thấy dòng `XUAT XCODE PROJECT THANH CONG` và `EXIT_CODE=0`, **bắt buộc kiểm tra nhanh 3 điều kiện sau trước khi mở Xcode** (để chắc chắn ARKit native plugin và shader camera đã được đóng gói đủ, không bị đen màn hình camera):
 ```bash
+echo "=== 1. Phai co libUnityARKit.a ==="
+find "$IOS_OUT" -name "libUnityARKit.a"
+echo "=== 2. Phai co arkit trong Info.plist ==="
+grep -n -C 2 "arkit" "$IOS_OUT/Info.plist"
+echo "=== 3. Phai co ARFurnitureHaptics.mm va Unity-iPhone.xcodeproj ==="
 find "$IOS_OUT" -name "ARFurnitureHaptics.mm"
 ls -d "$IOS_OUT/Unity-iPhone.xcodeproj"
 ```
