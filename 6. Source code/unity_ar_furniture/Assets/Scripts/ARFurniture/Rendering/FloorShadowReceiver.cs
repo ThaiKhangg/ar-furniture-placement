@@ -33,7 +33,7 @@ namespace ARFurniture.Rendering
             if (m_ReceiverQuad == null) return;
 
             bool hasFloor = (roomModel != null && roomModel.IsRoomClosed)
-                || (planeTracker != null && planeTracker.HasFloorPlane);
+                || (planeTracker != null && planeTracker.HasAnyFloor);
 
             if (!hasFloor)
             {

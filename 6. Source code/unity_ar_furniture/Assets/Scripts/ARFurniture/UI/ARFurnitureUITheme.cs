@@ -257,6 +257,47 @@ namespace ARFurniture.UI
             return btn;
         }
 
+        /// <summary>
+        /// Nut icon tron kem nhan tieng Viet nho co do bong manh ben duoi de nguoi dung moi nhin la hieu ngay cong dung.
+        /// </summary>
+        public Button CreateLabeledCircleButton(
+            string name,
+            Transform parent,
+            string iconName,
+            string caption,
+            float circleSize,
+            float slotWidth,
+            Action onClick,
+            out Image bgImg,
+            out Image iconImg,
+            out Text captionTxt,
+            bool useGlassBg = true,
+            int captionFontSize = 9)
+        {
+            RectTransform wrap = CreateRect(name, parent);
+            float w = Mathf.Max(circleSize, slotWidth);
+            wrap.sizeDelta = new Vector2(w, circleSize + 15f);
+
+            Button btn = CreateCircleIconButton("Btn", wrap, iconName, circleSize, onClick, out bgImg, out iconImg, useGlassBg);
+            RectTransform btnRt = bgImg.rectTransform;
+            btnRt.anchorMin = new Vector2(0.5f, 1f);
+            btnRt.anchorMax = new Vector2(0.5f, 1f);
+            btnRt.pivot = new Vector2(0.5f, 1f);
+            btnRt.anchoredPosition = Vector2.zero;
+
+            captionTxt = CreateLabel("Cap", wrap, caption, captionFontSize, FontSemiBold, InkPrimary, TextAnchor.UpperCenter, false);
+            captionTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
+            captionTxt.rectTransform.anchorMax = new Vector2(1f, 0f);
+            captionTxt.rectTransform.pivot = new Vector2(0.5f, 0f);
+            captionTxt.rectTransform.sizeDelta = new Vector2(10f, 14f);
+            captionTxt.rectTransform.anchoredPosition = Vector2.zero;
+            Outline ol = captionTxt.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0.03f, 0.06f, 0.12f, 0.82f);
+            ol.effectDistance = new Vector2(0.8f, -0.8f);
+
+            return btn;
+        }
+
         public Button CreatePillButton(
             string name,
             Transform parent,
@@ -290,8 +331,8 @@ namespace ARFurniture.UI
             HorizontalLayoutGroup hlg = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.childAlignment = TextAnchor.MiddleCenter;
             hlg.spacing = 6f;
-            hlg.padding = new RectOffset(16, 16, 0, 0);
-            hlg.childControlWidth = false;
+            hlg.padding = new RectOffset(14, 14, 0, 0);
+            hlg.childControlWidth = true;
             hlg.childControlHeight = false;
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
@@ -301,12 +342,20 @@ namespace ARFurniture.UI
             {
                 iconImg = CreateSimpleImage("Icon", rt, GetIcon(iconName), contentColor, true, false);
                 iconImg.rectTransform.sizeDelta = new Vector2(16f, 16f);
+                LayoutElement ile = iconImg.gameObject.AddComponent<LayoutElement>();
+                ile.minWidth = 16f;
+                ile.preferredWidth = 16f;
+                ile.preferredHeight = 16f;
             }
 
             labelTxt = CreateLabel("Label", rt, label, fontSize, FontSemiBold, contentColor, TextAnchor.MiddleCenter, false);
-            ContentSizeFitter csf = labelTxt.gameObject.AddComponent<ContentSizeFitter>();
-            csf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            labelTxt.rectTransform.sizeDelta = new Vector2(0f, 22f);
+            labelTxt.resizeTextForBestFit = true;
+            labelTxt.resizeTextMinSize = Mathf.Max(8, fontSize - 3);
+            labelTxt.resizeTextMaxSize = fontSize;
+            LayoutElement tle = labelTxt.gameObject.AddComponent<LayoutElement>();
+            tle.flexibleWidth = 0f;
+            tle.preferredHeight = 22f;
 
             return btn;
         }

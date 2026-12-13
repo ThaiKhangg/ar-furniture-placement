@@ -94,18 +94,14 @@ Shader "ARFurniture/SpatialGlassBlur"
             {
                 float2 texel = _CameraOpaqueTexture_TexelSize.xy;
                 texel = max(texel, float2(1.0 / 1080.0, 1.0 / 2400.0));
-                float2 d1 = texel * _BlurRadius;
-                float2 d2 = texel * (_BlurRadius * 2.1);
+                float2 d1 = texel * (_BlurRadius * 1.25);
 
-                half3 acc = SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv).rgb * 0.20h;
-                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2( d1.x,  d1.y)).rgb * 0.12h;
-                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2(-d1.x,  d1.y)).rgb * 0.12h;
-                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2( d1.x, -d1.y)).rgb * 0.12h;
-                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2(-d1.x, -d1.y)).rgb * 0.12h;
-                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2( d2.x,  0.0)).rgb * 0.08h;
-                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2(-d2.x,  0.0)).rgb * 0.08h;
-                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2( 0.0,   d2.y)).rgb * 0.08h;
-                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2( 0.0,  -d2.y)).rgb * 0.08h;
+                // 5-tap Kawase toi uu cho GPU di dong Retina (giam ~45% texture fetch de giu on dinh 60 FPS)
+                half3 acc = SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv).rgb * 0.28h;
+                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2( d1.x,  d1.y)).rgb * 0.18h;
+                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2(-d1.x,  d1.y)).rgb * 0.18h;
+                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2( d1.x, -d1.y)).rgb * 0.18h;
+                acc += SAMPLE_TEXTURE2D_X(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, uv + float2(-d1.x, -d1.y)).rgb * 0.18h;
                 return acc;
             }
 

@@ -35,6 +35,9 @@ namespace ARFurniture.Placement
         public Vector3 SnappedWallTangent;
         public float SolveTimeMs;
 
+        /// <summary>Do xuyen sau va cham (cm) dung cho nhan canh bao truc quan.</summary>
+        public float CollisionShortfallCm => EnergyCol * 100f;
+
         /// <summary>Do lech/xuyen sau va cham hoac vuot bien (cm) dung cho nhan canh bao truc quan.</summary>
         public float ShortfallCm => Mathf.Max(EnergyCol, EnergyBound) * 100f;
     }

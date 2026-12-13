@@ -124,8 +124,11 @@ namespace ARFurniture.Placement
         // Theo doi chuyen trang thai de kich hoat phan hoi rung nhe dung thoi diem (tranh rung lien tuc)
         private bool m_WasWallSnappedPrev;
         private bool m_WasBlockedPrev;
+        private float m_LastEdgeCollisionHapticTime = -10f;
         private int m_LastRotateBucket = int.MinValue;
         private int m_LayoutStorageVersion;
+        private bool m_HasSmoothedPreviewPos;
+        private Vector3 m_SmoothedPreviewPos;
         // Thong bao ngan gon cho thao tac Khop khe / Luu tai bo cuc
         private string m_TransientStatusMessage = "";
         private float m_TransientMessageUntilTime;
@@ -142,11 +145,12 @@ namespace ARFurniture.Placement
         public PlacementEvaluation LastEvaluation => m_LastEval;
         public bool HasPreviewTarget => m_HasValidPreviewTarget;
         public bool HasSelectedPlacedItem => m_SelectedPlacedObject != null;
+        public string SelectedPlacedItemId => m_SelectedPlacedMeta != null ? m_SelectedPlacedMeta.itemId : null;
         public bool AngleSnapEnabled => m_AngleSnapEnabled;
         public bool ShowDimensionGizmo => m_ShowDimensionGizmo;
         public bool ShowPlaneVisuals => planeTracker == null || planeTracker.ShowPlaneVisuals;
         public TwoFingerGestureMode ActiveTwoFingerMode => m_TwoFingerMode;
-        public bool HasFloorDetected => planeTracker != null && planeTracker.HasFloorPlane;
+        public bool HasFloorDetected => planeTracker != null && planeTracker.HasAnyFloor;
         public int AutoDetectedRealObstacleCount => planeTracker != null ? planeTracker.AutoRealObstacleCount : 0;
         public int TrackedElevatedFeatureCount => planeTracker != null ? planeTracker.TrackedElevatedFeatureCount : 0;
         public bool IsDepthApiLive => roomModel != null && roomModel.IsDepthApiLive;
@@ -268,6 +272,11 @@ namespace ARFurniture.Placement
             m_FeaturePointClearCheck = CheckFeaturePointClearance;
             m_Catalog = FurnitureMetadata.LoadCatalog();
 
+            // Mac dinh mo ung dung bang mon gon gang (Ghe don 0.77m) de khong bi tran man hinh trong phong nho
+            int compactStarter = FindCatalogIndexById("armchair");
+            if (compactStarter >= 0)
+                m_SelectedCatalogIndex = compactStarter;
+
             // Dam bao 60 FPS muot ma tren iPhone 14 va giu man hinh sang khi quet AR
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
@@ -309,6 +318,31 @@ namespace ARFurniture.Placement
             ShowTransientMessage(message, durationSeconds);
         }
 
+        /// <summary>
+        /// Dat lai phien AR (ARSession.Reset) va xoa cao do san cu de quet lai mat san sach se khi doi phong hoac bi troi toa do.
+        /// </summary>
+        public void ResetARSessionAndRescan()
+        {
+            DeselectPlacedItem();
+            ClearAllPlaced();
+            arRuler?.ClearMeasurement();
+            roomModel?.CancelPendingTap();
+            planeTracker?.ResetTrackedFloor();
+            m_HasValidPreviewTarget = false;
+            m_HasSmoothedPreviewPos = false;
+            m_LastHitPlane = null;
+            SetPreviewVisible(false);
+            if (dimensionGizmo != null) dimensionGizmo.Hide();
+            if (worldGuides != null) worldGuides.HideAll();
+
+            ARSession session = FindAnyObjectByType<ARSession>();
+            if (session != null)
+                session.Reset();
+
+            InvalidateSolverCache();
+            ShowTransientMessage("Đã đặt lại AR · Lia chậm xuống sàn để quét mới", 3.5f);
+        }
+
         private void ReGroundPlacedItemsToFloorY(float newFloorY)
         {
             if (roomModel != null && roomModel.IsRoomClosed)
@@ -339,7 +373,16 @@ namespace ARFurniture.Placement
 
             RebuildPlacedOBBList();
 
-            if (modeSwitcher.CurrentTool == InteractionTool.ARRuler)
+            bool isRulerTool = modeSwitcher.CurrentTool == InteractionTool.ARRuler;
+            bool isRoomTool = modeSwitcher.CurrentTool == InteractionTool.RoomSetup;
+
+            // Dong bo hien/an marker 3D cua Thuoc do AR & Phong S ngay khi chuyen che do (tranh dinh marker tren man dat do)
+            if (arRuler != null)
+                arRuler.SetVisualsVisible(isRulerTool);
+            if (!isRoomTool && roomModel != null && roomModel.HasPendingSecondTap)
+                roomModel.CancelPendingTap();
+
+            if (isRulerTool)
             {
                 SetPreviewVisible(false);
                 if (dimensionGizmo != null) dimensionGizmo.Hide();
@@ -348,7 +391,7 @@ namespace ARFurniture.Placement
                 return;
             }
 
-            if (modeSwitcher.CurrentTool == InteractionTool.RoomSetup)
+            if (isRoomTool)
             {
                 SetPreviewVisible(false);
                 if (dimensionGizmo != null) dimensionGizmo.Hide();
@@ -392,6 +435,7 @@ namespace ARFurniture.Placement
             DeselectPlacedItem();
             m_SelectedCatalogIndex = Mathf.Clamp(index, 0, count - 1);
             m_PreviewScale = DefaultScale;
+            m_HasSmoothedPreviewPos = false;
             InvalidateSolverCache();
             RebuildPreviewObject();
         }
@@ -957,17 +1001,39 @@ namespace ARFurniture.Placement
             return -1;
         }
 
+        /// <summary>
+        /// Kiem tra tia chieu du phong xuong mat phang toan hoc co an toan khong:
+        /// chan tia ngang/ngang mat (dir.y > -0.18) va gioi han khoang cach <= 4.0m de do vat KHONG bay xuyen tuong ra ngoai phong.
+        /// </summary>
+        public static bool IsSafeMathFloorRay(Vector3 rayDir, float hitDistance, float maxFallbackDist = 4.0f)
+        {
+            return rayDir.y <= -0.18f && hitDistance >= 0.40f && hitDistance <= maxFallbackDist;
+        }
+
+        /// <summary>
+        /// Khoang cach xem truoc toi thieu ty le theo kich thuoc mon do de tranh do lon xuat hien sat mat tran man hinh.
+        /// </summary>
+        public static float ComputeMinPreviewDistance(Vector3 halfExtents, float uniformScale)
+        {
+            float maxHorizHalf = Mathf.Max(halfExtents.x, halfExtents.z) * Mathf.Clamp(uniformScale, 0.25f, 1.0f);
+            return Mathf.Clamp(maxHorizHalf * 1.15f + 0.42f, 0.85f, 1.55f);
+        }
+
         private bool TryRaycastRealFloor(Vector2 screenPos, out Vector3 floorPos, out ARPlane floorPlane)
         {
             floorPos = Vector3.zero;
             floorPlane = null;
 
             float refFloorY = ResolveFloorElevationY(0f);
+            bool hasCam = arCamera != null;
+            float camY = hasCam ? arCamera.transform.position.y : 0f;
 
+            // Tang 1 (uu tien cao nhat): Da giac mat phang ARPlane da xac nhan (PlaneWithinPolygon)
             if (raycastManager != null && raycastManager.Raycast(screenPos, m_Hits, TrackableType.PlaneWithinPolygon))
             {
                 for (int i = 0; i < m_Hits.Count; i++)
                 {
+                    if (m_Hits[i].distance > 6.0f) continue;
                     ARPlane hitPlane = m_Hits[i].trackable as ARPlane;
                     if (hitPlane == null) continue;
                     if (planeTracker == null || planeTracker.IsFloorPlane(hitPlane))
@@ -976,20 +1042,50 @@ namespace ARFurniture.Placement
                         Vector3 p = m_Hits[i].pose.position;
                         float y = (roomModel != null && roomModel.IsRoomClosed)
                             ? roomModel.MedianFloorY
-                            : (planeTracker != null && planeTracker.HasFloorPlane ? planeTracker.FloorY : p.y);
+                            : (planeTracker != null && planeTracker.HasAnyFloor ? planeTracker.FloorY : p.y);
                         floorPos = new Vector3(p.x, y, p.z);
                         return true;
                     }
                 }
             }
 
-            bool hasKnownFloor = (planeTracker != null && planeTracker.HasFloorPlane)
+            // Tang 2 (bat san nhanh tren nen gach trang bong / khong LiDAR): PlaneWithinBounds | PlaneEstimated
+            if (raycastManager != null && raycastManager.Raycast(screenPos, m_Hits, TrackableType.PlaneWithinBounds | TrackableType.PlaneEstimated))
+            {
+                for (int i = 0; i < m_Hits.Count; i++)
+                {
+                    if (m_Hits[i].distance < 0.40f || m_Hits[i].distance > 4.8f) continue;
+                    Pose hp = m_Hits[i].pose;
+                    if (hp.up.y < 0.85f) continue;
+
+                    ARPlane hitPlane = m_Hits[i].trackable as ARPlane;
+                    if (hitPlane != null && planeTracker != null && !planeTracker.IsFloorPlane(hitPlane))
+                        continue;
+
+                    if (hasCam && !RoomPlaneTracker.IsLikelyFloorHeight(camY, hp.position.y, 0.55f, 2.50f))
+                        continue;
+
+                    if (planeTracker != null && planeTracker.HasAnyFloor && !RoomPlaneTracker.IsElevationOnFloor(hp.position.y, planeTracker.FloorY, 0.22f))
+                        continue;
+
+                    if (planeTracker != null && !planeTracker.HasFloorPlane)
+                        planeTracker.RegisterEstimatedFloorElevation(hp.position.y);
+
+                    floorPlane = hitPlane ?? (planeTracker != null ? planeTracker.PrimaryFloorPlane : null);
+                    float y = ResolveFloorElevationY(hp.position.y);
+                    floorPos = new Vector3(hp.position.x, y, hp.position.z);
+                    return true;
+                }
+            }
+
+            // Tang 3 (du phong muot khi lia qua khoang gach trang giua 2 vung da quet): mat phang toan hoc co gioi han goc & khoang cach
+            bool hasKnownFloor = (planeTracker != null && planeTracker.HasAnyFloor)
                 || (roomModel != null && roomModel.IsRoomClosed);
-            if (hasKnownFloor && arCamera != null)
+            if (hasKnownFloor && hasCam)
             {
                 Ray ray = arCamera.ScreenPointToRay(screenPos);
                 Plane mathFloor = new Plane(Vector3.up, new Vector3(0f, refFloorY, 0f));
-                if (mathFloor.Raycast(ray, out float enter) && enter > 0.25f && enter < 10.0f)
+                if (mathFloor.Raycast(ray, out float enter) && IsSafeMathFloorRay(ray.direction, enter, 4.0f))
                 {
                     Vector3 projected = ray.GetPoint(enter);
                     floorPos = new Vector3(projected.x, refFloorY, projected.z);
@@ -1005,7 +1101,7 @@ namespace ARFurniture.Placement
         {
             if (roomModel != null && roomModel.IsRoomClosed)
                 return roomModel.MedianFloorY;
-            if (planeTracker != null && planeTracker.HasFloorPlane)
+            if (planeTracker != null && planeTracker.HasAnyFloor)
                 return planeTracker.FloorY;
             return fallbackY;
         }
@@ -1321,7 +1417,8 @@ namespace ARFurniture.Placement
             bool blocked = !m_LastEval.IsValid && modeSwitcher.CurrentMode != ExperimentMode.BaselineA;
             Color col = blocked ? invalidBoxColor : selectedBoxColor;
             DrawOBBWireframe(obb, col);
-            DrawFloorReticle(obb, col);
+            // An FloorTargetReticle khi FloorProtractorRing da hien de khong bi 2 vong tron chong len nhau
+            if (m_FloorReticle != null) m_FloorReticle.enabled = false;
             if (worldGuides != null)
             {
                 float floorY = ResolveFloorElevationY(m_SelectedPlacedObject.transform.position.y);
@@ -1420,10 +1517,38 @@ namespace ARFurniture.Placement
             if (!TryRaycastRealFloor(sampleScreenPos, out Vector3 inputPos, out ARPlane floorPlane))
             {
                 m_HasValidPreviewTarget = false;
+                m_HasSmoothedPreviewPos = false;
                 SetPreviewVisible(false);
                 if (dimensionGizmo != null) dimensionGizmo.Hide();
                 if (worldGuides != null) worldGuides.HideAll();
                 return;
+            }
+
+            // Giu khoang cach xem truoc thoai mai khi nguoi dung chĩa camera qua sat chan (khong de do lon choan kin man hinh)
+            if (arCamera != null && Input.touchCount == 0)
+            {
+                Vector3 camPos = arCamera.transform.position;
+                Vector2 camXZ = new Vector2(camPos.x, camPos.z);
+                Vector2 hitXZ = new Vector2(inputPos.x, inputPos.z);
+                Vector2 deltaXZ = hitXZ - camXZ;
+                float distXZ = deltaXZ.magnitude;
+                float minDist = ComputeMinPreviewDistance(m_PreviewMeta.halfExtents, m_PreviewScale);
+                if (distXZ < minDist)
+                {
+                    Vector2 pushDir;
+                    if (distXZ > 0.05f)
+                    {
+                        pushDir = deltaXZ / distXZ;
+                    }
+                    else
+                    {
+                        Vector3 fwd = arCamera.transform.forward;
+                        pushDir = new Vector2(fwd.x, fwd.z);
+                        pushDir = pushDir.sqrMagnitude > 1e-4f ? pushDir.normalized : Vector2.up;
+                    }
+                    Vector2 clampedXZ = camXZ + pushDir * minDist;
+                    inputPos = new Vector3(clampedXZ.x, inputPos.y, clampedXZ.y);
+                }
             }
 
             m_LastHitPlane = floorPlane;
@@ -1490,7 +1615,20 @@ namespace ARFurniture.Placement
             m_HasValidPreviewTarget = true;
             SetPreviewVisible(true);
             m_PreviewObject.transform.localScale = Vector3.one * m_PreviewScale;
-            m_PreviewObject.transform.SetPositionAndRotation(m_LastEval.SuggestedPosition, m_LastEval.FinalRotation);
+
+            // Loc muot vi tri xem truoc (tranh giat rung khi cam tay) nhung nhay ngay neu vua chuyen mau hoac doi xa > 1.2m
+            Vector3 targetVisPos = m_LastEval.SuggestedPosition;
+            if (!m_HasSmoothedPreviewPos || (targetVisPos - m_SmoothedPreviewPos).sqrMagnitude > 1.44f)
+            {
+                m_SmoothedPreviewPos = targetVisPos;
+                m_HasSmoothedPreviewPos = true;
+            }
+            else
+            {
+                float t = 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime);
+                m_SmoothedPreviewPos = Vector3.Lerp(m_SmoothedPreviewPos, targetVisPos, t);
+            }
+            m_PreviewObject.transform.SetPositionAndRotation(m_SmoothedPreviewPos, m_LastEval.FinalRotation);
 
             WorldOBB previewObb = OBBTransformHelper.FromTransform(m_PreviewObject.transform, m_PreviewMeta);
             bool blocked = modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid;
@@ -1498,10 +1636,17 @@ namespace ARFurniture.Placement
                 ? validBoxColor
                 : (blocked ? invalidBoxColor : (m_LastEval.WasAutoSnapped ? snappedBoxColor : validBoxColor));
             DrawOBBWireframe(previewObb, boxCol);
-            DrawFloorReticle(previewObb, boxCol);
+            bool showRing = m_TwoFingerMode == TwoFingerGestureMode.RotateYaw || (m_LastEval.IsValid && m_LastEval.WasWallSnapped);
+            if (showRing)
+            {
+                if (m_FloorReticle != null) m_FloorReticle.enabled = false;
+            }
+            else
+            {
+                DrawFloorReticle(previewObb, boxCol);
+            }
             if (worldGuides != null)
             {
-                bool showRing = m_TwoFingerMode == TwoFingerGestureMode.RotateYaw || m_LastEval.WasWallSnapped;
                 worldGuides.UpdateGuides(m_PreviewObject, previewObb, hostY, showRing, boxCol, m_LastEval, blocked);
             }
             DispatchStateEdgeHaptics(m_LastEval.WasWallSnapped && m_LastEval.IsValid, blocked);
@@ -1518,7 +1663,15 @@ namespace ARFurniture.Placement
             if (wallSnappedNow && !m_WasWallSnappedPrev)
                 HapticFeedbackHelper.TriggerWallSnap();
             if (blockedNow && !m_WasBlockedPrev)
-                HapticFeedbackHelper.TriggerCollisionWarning();
+            {
+                // Chi rung nhe 1 nhip voi cooldown 0.65s khi mep preview cham bien (tranh rung giat lien tuc)
+                float now = Time.realtimeSinceStartup;
+                if (now - m_LastEdgeCollisionHapticTime >= 0.65f)
+                {
+                    m_LastEdgeCollisionHapticTime = now;
+                    HapticFeedbackHelper.TriggerRotateTick();
+                }
+            }
             m_WasWallSnappedPrev = wallSnappedNow;
             m_WasBlockedPrev = blockedNow;
         }

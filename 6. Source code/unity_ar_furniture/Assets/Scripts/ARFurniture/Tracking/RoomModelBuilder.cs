@@ -449,24 +449,50 @@ namespace ARFurniture.Tracking
             return (ys.Length % 2 == 1) ? ys[mid] : 0.5f * (ys[mid - 1] + ys[mid]);
         }
 
+        private static Mesh s_PendingDiscMesh;
+
+        private static Mesh GetOrCreatePendingDiscMesh()
+        {
+            if (s_PendingDiscMesh != null) return s_PendingDiscMesh;
+            const int segs = 24;
+            Vector3[] verts = new Vector3[segs + 1];
+            int[] tris = new int[segs * 3];
+            verts[0] = Vector3.zero;
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (2f * Mathf.PI * i) / segs;
+                verts[i + 1] = new Vector3(Mathf.Sin(a) * 0.5f, 0f, Mathf.Cos(a) * 0.5f);
+                int next = (i + 1) % segs + 1;
+                tris[i * 3] = 0;
+                tris[i * 3 + 1] = i + 1;
+                tris[i * 3 + 2] = next;
+            }
+            s_PendingDiscMesh = new Mesh { name = "RoomPendingDiscMesh" };
+            s_PendingDiscMesh.vertices = verts;
+            s_PendingDiscMesh.triangles = tris;
+            s_PendingDiscMesh.RecalculateNormals();
+            s_PendingDiscMesh.RecalculateBounds();
+            return s_PendingDiscMesh;
+        }
+
         private void ShowPendingMarker(Vector3 worldPos, Color col)
         {
             if (!Application.isPlaying) return;
             if (m_PendingMarker == null)
             {
-                m_PendingMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                m_PendingMarker.name = "RoomPendingCornerMarker";
+                // Dung luoi dia tron thuan (tranh CreatePrimitive Sphere gay canh bao strip SphereCollider tren iOS IL2CPP)
+                m_PendingMarker = new GameObject("RoomPendingCornerMarker");
                 m_PendingMarker.transform.SetParent(transform, false);
-                m_PendingMarker.transform.localScale = Vector3.one * 0.036f;
-                Collider c = m_PendingMarker.GetComponent<Collider>();
-                if (c != null) Destroy(c);
-                MeshRenderer mr = m_PendingMarker.GetComponent<MeshRenderer>();
-                if (mr != null)
-                {
-                    Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-                    mr.sharedMaterial = new Material(sh);
-                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                }
+                m_PendingMarker.transform.localScale = new Vector3(0.065f, 1f, 0.065f);
+                MeshFilter mf = m_PendingMarker.AddComponent<MeshFilter>();
+                mf.sharedMesh = GetOrCreatePendingDiscMesh();
+                MeshRenderer mr = m_PendingMarker.AddComponent<MeshRenderer>();
+                Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                Material m = new Material(sh);
+                if (m.HasProperty("_Cull")) m.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                mr.sharedMaterial = m;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
             }
             MeshRenderer r = m_PendingMarker.GetComponent<MeshRenderer>();
             if (r != null && r.sharedMaterial != null)
@@ -474,7 +500,7 @@ namespace ARFurniture.Tracking
                 if (r.sharedMaterial.HasProperty("_BaseColor")) r.sharedMaterial.SetColor("_BaseColor", col);
                 else r.sharedMaterial.color = col;
             }
-            m_PendingMarker.transform.position = worldPos + Vector3.up * 0.02f;
+            m_PendingMarker.transform.position = worldPos + Vector3.up * 0.014f;
             m_PendingMarker.SetActive(true);
         }
 

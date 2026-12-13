@@ -1,16 +1,16 @@
-# Hướng dẫn Cập nhật Mã nguồn v5.2 & Build Ứng dụng AR Furniture Placement lên iPhone 14 (iOS / ARKit)
+# Hướng dẫn Cập nhật Mã nguồn v5.3 & Build Ứng dụng AR Furniture Placement lên iPhone 14 (iOS / ARKit)
 
-Tài liệu này hướng dẫn đầy đủ quy trình đồng bộ mã nguồn mới nhất từ GitHub, kiểm tra xác thực đúng phiên bản **v5.2 (Spatial Glass Pro)**, xuất dự án Xcode từ Unity 6 và cài đặt trực tiếp lên iPhone 14 trên máy macOS.
+Tài liệu này hướng dẫn đầy đủ quy trình đồng bộ mã nguồn mới nhất từ GitHub, kiểm tra xác thực đúng phiên bản **v5.3 (Spatial Glass Pro + Vá lỗi thực tế iPhone 14)**, xuất dự án Xcode từ Unity 6 và cài đặt trực tiếp lên iPhone 14 trên máy macOS.
 
 > **LƯU Ý QUAN TRỌNG TRƯỚC KHI BẮT ĐẦU:**
-> Toàn bộ mã nguồn nâng cấp (AR Foundation `6.7.1` vá lỗi xoay 90° trên iOS 27, giao diện **Spatial Glass Pro v5.2**, 27 tệp C#, 3 shader URP, plugin rung iOS `ARFurnitureHaptics.mm`, phông `Be Vietnam Pro`) nằm trên nhánh `main` của repository GitHub:
+> Toàn bộ mã nguồn nâng cấp (AR Foundation `6.7.1` kèm cờ `UNITY_XR_ARKIT_LOADER_ENABLED` vá lỗi đen camera iOS, giao diện **Spatial Glass Pro v5.3** có nhãn tiếng Việt dưới toàn bộ nút icon, quét sàn đa tầng cho nền gạch trắng bóng, lưới chấm bi `ARFloorDotGrid`, 27 tệp C#, 4 shader URP, plugin rung iOS `ARFurnitureHaptics.mm`, phông `Be Vietnam Pro`) nằm trên nhánh `main` của repository GitHub:
 > `https://github.com/ThaiKhangg/ar-furniture-placement.git`
 >
 > **Tuyệt đối KHÔNG kiểm tra hay build ngay trên thư mục local cũ trên máy Mac trước khi kéo code mới từ GitHub.** Các bản clone cũ trên máy Mac (từ ngày 11/12 trở về trước) vẫn là bản `v4.1` (`AR Foundation 6.0.8`) và thường có vài file Unity tự chỉnh sửa khi build lần trước làm chặn lệnh `git pull` thông thường.
 
 ---
 
-## Bước 1: Đồng bộ mã nguồn v5.2 mới nhất từ GitHub (BẮT BUỘC CHẠY ĐẦU TIÊN)
+## Bước 1: Đồng bộ mã nguồn v5.3 mới nhất từ GitHub (BẮT BUỘC CHẠY ĐẦU TIÊN)
 
 Mở **Terminal** trên macOS và chạy đúng theo 1 trong 2 trường hợp sau (dùng đường dẫn **không dấu tiếng Việt**):
 
@@ -40,25 +40,29 @@ cd ~/ar-furniture-placement
 
 ---
 
-## Bước 2: Kiểm tra xác thực đã có đúng mã nguồn v5.2 (BẮT BUỘC TRƯỚC KHI BUILD)
+## Bước 2: Kiểm tra xác thực đã có đúng mã nguồn v5.3 (BẮT BUỘC TRƯỚC KHI BUILD)
 
-Chạy đoạn lệnh sau trong thư mục gốc repository (`~/ar-furniture-placement`) để chắc chắn 100% máy Mac đã nhận đủ code v5.2 từ GitHub:
+Chạy đoạn lệnh sau trong thư mục gốc repository (`~/ar-furniture-placement`) để chắc chắn 100% máy Mac đã nhận đủ code v5.3 từ GitHub:
 
 ```bash
 cd ~/ar-furniture-placement
 
-echo "=== 1. Kiem tra commit moi nhat (phai la v5.2 ngay 13/12/2026 tro ve sau) ==="
+echo "=== 1. Kiem tra commit moi nhat (phai la v5.3) ==="
 git log -1 --oneline
 
 echo "=== 2. Kiem tra phien ban AR Foundation / ARKit / ARCore (phai la 6.7.1) ==="
 grep -E "arfoundation|arkit|arcore" "6. Source code/unity_ar_furniture/Packages/manifest.json"
 
-echo "=== 3. Kiem tra du cac tep moi cua ban v5.2 ==="
+echo "=== 3. Kiem tra co UNITY_XR_ARKIT_LOADER_ENABLED trong ProjectSettings ==="
+grep "UNITY_XR_ARKIT_LOADER_ENABLED" "6. Source code/unity_ar_furniture/ProjectSettings/ProjectSettings.asset"
+
+echo "=== 4. Kiem tra du cac tep moi cua ban v5.3 ==="
 PROJ="6. Source code/unity_ar_furniture"
 echo "So tep C# (phai = 27):"
 find "$PROJ/Assets/Scripts/ARFurniture" -name "*.cs" | wc -l
 ls -1 \
   "$PROJ/Assets/Plugins/iOS/ARFurnitureHaptics.mm" \
+  "$PROJ/Assets/Shaders/ARFurniture/ARFloorDotGrid.shader" \
   "$PROJ/Assets/Shaders/ARFurniture/SpatialGlassBlur.shader" \
   "$PROJ/Assets/Shaders/ARFurniture/CollisionFresnelRim.shader" \
   "$PROJ/Assets/Shaders/ARFurniture/TransparentShadowReceiver.shader" \
@@ -70,9 +74,10 @@ ls -1 \
 ```
 
 **Điều kiện đạt để đi tiếp Bước 3:**
-- `git log -1 --oneline` hiển thị commit **v5.2** (từ `356266e` trở về sau).
+- `git log -1 --oneline` hiển thị commit **v5.3**.
 - `manifest.json` hiển thị `com.unity.xr.arfoundation`, `com.unity.xr.arkit`, `com.unity.xr.arcore` đều là **`6.7.1`**.
-- Có đủ **27 tệp C#** và tất cả 9 tệp liệt kê ở mục 3 đều tồn tại (không báo `No such file or directory`).
+- `ProjectSettings.asset` có dòng `iPhone: UNITY_XR_ARKIT_LOADER_ENABLED`.
+- Có đủ **27 tệp C#** và tất cả 10 tệp liệt kê ở mục 4 đều tồn tại (không báo `No such file or directory`).
 
 Nếu chưa đạt 3 điều kiện trên, **dừng lại và kiểm tra kết nối mạng / đường dẫn thư mục repo**, không build nhầm bản cũ.
 

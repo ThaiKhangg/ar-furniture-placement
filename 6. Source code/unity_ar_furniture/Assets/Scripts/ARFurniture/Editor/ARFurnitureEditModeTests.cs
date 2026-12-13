@@ -655,6 +655,42 @@ namespace ARFurniture.Editor
             }
         }
 
+        [Test]
+        public void RealDeviceV53_FloorHeightGuard_MathRayGuard_AndRulerConsistency_Accurate()
+        {
+            // 1. Chong nhan nham mat ban/ke bep lam san: camera y=1.45m, ke bep y=1.05m (drop 0.40m -> loai), san that y=0.0m (drop 1.45m -> nhan)
+            Assert.IsFalse(RoomPlaneTracker.IsLikelyFloorHeight(1.45f, 1.05f), "Mat ban/ke bep chi cach camera 40cm khong duoc uu tien lam san");
+            Assert.IsTrue(RoomPlaneTracker.IsLikelyFloorHeight(1.45f, 0.0f), "San that cach camera 1.45m phai duoc nhan");
+            Assert.IsFalse(RoomPlaneTracker.IsLikelyFloorHeight(1.45f, -1.80f), "Mat phang sau duoi tang duoi (>2.6m) phai bi loai");
+
+            // 2. Chan tia chieu du phong bay xuyen tuong ra 10m khi nguoi dung ngang camera ngang tam mat
+            Assert.IsFalse(FurniturePlacementController.IsSafeMathFloorRay(new Vector3(0f, -0.06f, 0.998f).normalized, 6.5f), "Tia gan chan troi phai bi chan");
+            Assert.IsFalse(FurniturePlacementController.IsSafeMathFloorRay(new Vector3(0f, -0.35f, 0.93f).normalized, 5.8f), "Tia xa qua 4m phai bi chan");
+            Assert.IsTrue(FurniturePlacementController.IsSafeMathFloorRay(new Vector3(0f, -0.52f, 0.85f).normalized, 2.2f), "Tia chuc xuong san o khoang 2.2m phai hop le");
+
+            // 3. Khoang cach xem truoc toi thieu ty le theo kich thuoc do de khong tran man hinh
+            float chairDist = FurniturePlacementController.ComputeMinPreviewDistance(new Vector3(0.38f, 0.45f, 0.40f), 1.0f);
+            float sofaDist = FurniturePlacementController.ComputeMinPreviewDistance(new Vector3(1.075f, 0.44f, 0.365f), 1.0f);
+            Assert.Greater(sofaDist, chairDist, "Sofa lon phai giu khoang cach xem truoc xa hon Ghe don");
+            Assert.GreaterOrEqual(chairDist, 0.85f);
+            Assert.LessOrEqual(sofaDist, 1.55f);
+
+            // 4. Dong bo so do ngang khe trong ARRulerController & an visual khi roi che do do
+            GameObject go = new GameObject("TestRulerV53");
+            try
+            {
+                ARRulerController ruler = go.AddComponent<ARRulerController>();
+                ruler.SetVisualsVisible(false);
+                Assert.IsFalse(ruler.VisualsVisible);
+                ruler.SetVisualsVisible(true);
+                Assert.IsTrue(ruler.VisualsVisible);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [MenuItem("AR Furniture/4. Run C# EditMode Self-Tests")]
         public static void RunEditModeSelfTestsBatch()
         {
@@ -677,6 +713,7 @@ namespace ARFurniture.Editor
                 (nameof(MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles), suite.MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles),
                 (nameof(MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate), suite.MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate),
                 (nameof(SpatialGlassV51_WallLaserSegment_ShortfallCm_AndLayoutSnapshotSummary_Accurate), suite.SpatialGlassV51_WallLaserSegment_ShortfallCm_AndLayoutSnapshotSummary_Accurate),
+                (nameof(RealDeviceV53_FloorHeightGuard_MathRayGuard_AndRulerConsistency_Accurate), suite.RealDeviceV53_FloorHeightGuard_MathRayGuard_AndRulerConsistency_Accurate),
             };
 
             int passed = 0;

@@ -18,12 +18,16 @@ namespace ARFurniture.Tracking
     /// </summary>
     public class RoomPlaneTracker : MonoBehaviour
     {
+        [SerializeField] private Camera arCamera;
         [SerializeField] private ARPlaneManager planeManager;
         [SerializeField] private ARPointCloudManager pointCloudManager;
 
         [Header("Nguong phan loai san vs vat can thuc")]
         [Tooltip("Dien tich toi thieu (m^2) de mot mat phang ngang duoc coi la san chinh.")]
         [SerializeField] private float minFloorArea = 0.20f;
+
+        [Tooltip("Khoang cach thang dung toi thieu (m) tu camera xuong mat phang de uu tien nhan la san (tranh nhan nham mat ban/ke bep).")]
+        [SerializeField] private float minCameraHeightAboveFloor = 0.60f;
 
         [Tooltip("Chenh lech do cao toi da (m) giua cac manh cung thuoc mat san.")]
         [SerializeField] private float floorElevationTolerance = 0.14f;
@@ -59,6 +63,8 @@ namespace ARFurniture.Tracking
 
         public ARPlane PrimaryFloorPlane { get; private set; }
         public bool HasFloorPlane => PrimaryFloorPlane != null;
+        public bool HasEstablishedFloor => m_HasEstablishedFloor;
+        public bool HasAnyFloor => PrimaryFloorPlane != null || m_HasEstablishedFloor;
         public float FloorY { get; private set; }
         public bool ShowPlaneVisuals => m_ShowPlaneVisuals;
         public int AutoRealObstacleCount => m_AutoRealObstacles.Count;
@@ -69,6 +75,7 @@ namespace ARFurniture.Tracking
 
         private void Awake()
         {
+            if (arCamera == null) arCamera = Camera.main;
             if (planeManager == null) planeManager = FindAnyObjectByType<ARPlaneManager>();
             if (pointCloudManager == null) pointCloudManager = FindAnyObjectByType<ARPointCloudManager>();
         }
@@ -96,7 +103,7 @@ namespace ARFurniture.Tracking
 
         private void OnPointCloudsChanged(ARTrackablesChangedEventArgs<ARPointCloud> args)
         {
-            if (!HasFloorPlane) return;
+            if (!HasAnyFloor) return;
 
             foreach (var pc in args.added)
                 IngestPointCloud(pc);
@@ -141,8 +148,55 @@ namespace ARFurniture.Tracking
         }
 
         /// <summary>
+        /// Ghi nhan nhanh cao do san uoc luong tu PlaneEstimated tren nen gach trang bong (khi ARKit chua dung xong da giac ARPlane).
+        /// </summary>
+        public void RegisterEstimatedFloorElevation(float estimatedFloorY)
+        {
+            if (PrimaryFloorPlane != null) return;
+            if (!m_HasEstablishedFloor)
+            {
+                m_HasEstablishedFloor = true;
+                m_LastEstablishedFloorY = estimatedFloorY;
+                FloorY = estimatedFloorY;
+            }
+            else if (estimatedFloorY < m_LastEstablishedFloorY - 0.05f)
+            {
+                m_LastEstablishedFloorY = estimatedFloorY;
+                FloorY = estimatedFloorY;
+                OnFloorElevationDropped?.Invoke(estimatedFloorY);
+            }
+        }
+
+        /// <summary>
+        /// Xoa sach du lieu mat phang va cao do san cu de quet lai tu dau (goi cung ARSession.Reset).
+        /// </summary>
+        public void ResetTrackedFloor()
+        {
+            PrimaryFloorPlane = null;
+            m_HasEstablishedFloor = false;
+            m_LastEstablishedFloorY = 0f;
+            FloorY = 0f;
+            m_FloorPlanes.Clear();
+            m_ElevatedObstaclePlanes.Clear();
+            m_VerticalPlanes.Clear();
+            m_PrimaryFloorBoundaryXZ.Clear();
+            m_AutoRealObstacles.Clear();
+            m_FeaturePointCount = 0;
+            m_FeaturePointWriteIdx = 0;
+        }
+
+        /// <summary>
+        /// Kiem tra chieu cao tu camera xuong mat phang ngang co hop ly cho mat san hay khong (tranh chon nham mat ban/ke bep).
+        /// </summary>
+        public static bool IsLikelyFloorHeight(float cameraY, float planeY, float minCamAboveFloor = 0.60f, float maxCamAboveFloor = 2.60f)
+        {
+            float drop = cameraY - planeY;
+            return drop >= minCamAboveFloor && drop <= maxCamAboveFloor;
+        }
+
+        /// <summary>
         /// Phan loai toan bo mat phang theo do cao:
-        /// - Uu tien mat phang ARKit phan loai Floor hoac HorizontalUp co do cao Y thap nhat -> SAN CHINH.
+        /// - Uu tien mat phang ARKit phan loai Floor hoac HorizontalUp nam duoi camera >= 0.60m va co do cao Y thap nhat -> SAN CHINH.
         /// - Cac mat phang HorizontalUp cao hon san > elevatedObstacleMinHeight -> VAT CAN THUC TU DONG (ban/giuong that).
         /// </summary>
         public void RefreshPlaneLists()
@@ -153,41 +207,69 @@ namespace ARFurniture.Tracking
             m_AutoRealObstacles.Clear();
             if (planeManager == null) return;
 
-            // Buoc 1: Tim do cao thap nhat trong cac mat phang ngang hop le (uu tien nhan ngu nghia Floor tren iOS ARKit)
+            if (arCamera == null) arCamera = Camera.main;
+            bool hasCam = arCamera != null;
+            float camY = hasCam ? arCamera.transform.position.y : 0f;
+
+            // Buoc 1: Tim do cao thap nhat trong cac mat phang ngang hop le (uu tien Floor ARKit & mat phang duoi camera >= 0.60m)
             float lowestSemanticFloorY = float.PositiveInfinity;
-            float lowestY = float.PositiveInfinity;
+            float lowestLikelyFloorY = float.PositiveInfinity;
+            float lowestAnyLargeY = float.PositiveInfinity;
             ARPlane fallbackAnyFloor = null;
             float fallbackLowestY = float.PositiveInfinity;
 
             foreach (var plane in planeManager.trackables)
             {
-                if (plane == null || plane.trackingState == TrackingState.None)
+                if (plane == null) continue;
+                if (plane.trackingState == TrackingState.None)
+                {
+                    SetPlaneVisualState(plane, false, null);
                     continue;
+                }
 
                 if (plane.alignment == PlaneAlignment.HorizontalUp)
                 {
                     if (IsClassifiedRealFurniture(plane.classifications))
+                    {
+                        // Khong de mat ban/ghe lo mau xanh san
+                        SetPlaneVisualState(plane, m_ShowPlaneVisuals, obstaclePlaneMaterial);
                         continue;
+                    }
 
                     float area = plane.size.x * plane.size.y;
                     float y = plane.transform.position.y;
-                    if (y < fallbackLowestY)
+                    bool likelyFloor = !hasCam || IsLikelyFloorHeight(camY, y, minCameraHeightAboveFloor);
+
+                    if (likelyFloor && y < fallbackLowestY)
                     {
                         fallbackLowestY = y;
                         fallbackAnyFloor = plane;
                     }
+                    else if (fallbackAnyFloor == null && area >= 0.45f && y < fallbackLowestY)
+                    {
+                        fallbackLowestY = y;
+                        fallbackAnyFloor = plane;
+                    }
+
                     if ((plane.classifications & PlaneClassifications.Floor) != 0 && y < lowestSemanticFloorY)
                         lowestSemanticFloorY = y;
-                    if (area >= minFloorArea && y < lowestY)
-                        lowestY = y;
+                    if (likelyFloor && area >= minFloorArea && y < lowestLikelyFloorY)
+                        lowestLikelyFloorY = y;
+                    if (area >= 0.45f && y < lowestAnyLargeY)
+                        lowestAnyLargeY = y;
                 }
                 else if (plane.alignment == PlaneAlignment.Vertical)
                 {
                     m_VerticalPlanes.Add(plane);
                     ApplyVerticalWallVisual(plane);
                 }
+                else
+                {
+                    SetPlaneVisualState(plane, false, null);
+                }
             }
 
+            float lowestY = !float.IsPositiveInfinity(lowestLikelyFloorY) ? lowestLikelyFloorY : lowestAnyLargeY;
             if (!float.IsPositiveInfinity(lowestSemanticFloorY))
                 lowestY = float.IsPositiveInfinity(lowestY) ? lowestSemanticFloorY : Mathf.Min(lowestY, lowestSemanticFloorY);
 
@@ -197,6 +279,7 @@ namespace ARFurniture.Tracking
                 {
                     PrimaryFloorPlane = null;
                     m_PrimaryFloorBoundaryXZ.Clear();
+                    // Giu nguyen cao do san da xac lap (m_HasEstablishedFloor / FloorY) de khong bi ket quet lai tren gach bong
                     return;
                 }
                 lowestY = fallbackLowestY;
@@ -249,6 +332,10 @@ namespace ARFurniture.Tracking
                         IsWalkway = false
                     });
                 }
+                else
+                {
+                    SetPlaneVisualState(plane, false, null);
+                }
             }
 
             PrimaryFloorPlane = bestFloor ?? fallbackAnyFloor;
@@ -282,8 +369,8 @@ namespace ARFurniture.Tracking
                 return false;
             if ((plane.classifications & PlaneClassifications.Floor) != 0)
                 return true;
-            if (!HasFloorPlane)
-                return true;
+            if (!HasAnyFloor)
+                return arCamera == null || IsLikelyFloorHeight(arCamera.transform.position.y, plane.transform.position.y, minCameraHeightAboveFloor);
             return IsElevationOnFloor(plane.transform.position.y, FloorY, floorElevationTolerance);
         }
 
@@ -372,31 +459,32 @@ namespace ARFurniture.Tracking
             };
         }
 
-        private void ApplyPlaneVisualMaterial(ARPlane plane, bool isObstacle)
+        private static void SetPlaneVisualState(ARPlane plane, bool visible, Material mat)
         {
+            if (plane == null) return;
+            // Phai tat/bat ca ARPlaneMeshVisualizer de AR Foundation khong tu dong bat lai MeshRenderer moi khung hinh
+            ARPlaneMeshVisualizer vis = plane.GetComponent<ARPlaneMeshVisualizer>();
+            if (vis != null)
+                vis.enabled = visible;
+
             MeshRenderer mr = plane.GetComponent<MeshRenderer>();
             if (mr == null) return;
-            mr.enabled = m_ShowPlaneVisuals;
-            if (!m_ShowPlaneVisuals) return;
-            if (isObstacle && obstaclePlaneMaterial != null)
-                mr.sharedMaterial = obstaclePlaneMaterial;
-            else if (!isObstacle && floorPlaneMaterial != null)
-                mr.sharedMaterial = floorPlaneMaterial;
+            if (visible && mat != null)
+                mr.sharedMaterial = mat;
+            mr.enabled = visible;
+        }
+
+        private void ApplyPlaneVisualMaterial(ARPlane plane, bool isObstacle)
+        {
+            Material targetMat = isObstacle ? obstaclePlaneMaterial : floorPlaneMaterial;
+            SetPlaneVisualState(plane, m_ShowPlaneVisuals, targetMat);
         }
 
         private void ApplyVerticalWallVisual(ARPlane plane)
         {
-            MeshRenderer mr = plane.GetComponent<MeshRenderer>();
-            if (mr == null) return;
-            if (m_ShowPlaneVisuals && wallPlaneMaterial != null)
-            {
-                mr.enabled = true;
-                mr.sharedMaterial = wallPlaneMaterial;
-            }
-            else
-            {
-                mr.enabled = false;
-            }
+            // Khong to xanh tuong/cua khi tat luoi mat phang, chi hien vien mong khi bat
+            bool showWall = m_ShowPlaneVisuals && wallPlaneMaterial != null;
+            SetPlaneVisualState(plane, showWall, wallPlaneMaterial);
         }
 
         public void UpdateFloorBoundaryPolygon(ARPlane plane)

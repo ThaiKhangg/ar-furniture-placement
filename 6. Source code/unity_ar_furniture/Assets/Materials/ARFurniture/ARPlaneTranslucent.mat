@@ -8,18 +8,17 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: ARPlaneTranslucent
-  m_Shader: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
+  m_Shader: {fileID: 4800000, guid: bd1ecdef38fe76725a26819cb29cbeea, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords:
+  m_ValidKeywords: []
+  m_InvalidKeywords:
   - _SURFACE_TYPE_TRANSPARENT
-  m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: 2990
-  stringTagMap:
-    RenderType: Transparent
+  stringTagMap: {}
   disabledShaderPasses:
   - DepthOnly
   - SHADOWCASTER
@@ -45,8 +44,12 @@ Material:
     - _BlendOp: 0
     - _Cull: 2
     - _Cutoff: 0.5
+    - _DotRadius: 0.085
     - _DstBlend: 10
     - _DstBlendAlpha: 10
+    - _FadeEnd: 5.2
+    - _FadeStart: 2.6
+    - _GridSpacing: 0.18
     - _QueueOffset: 0
     - _SampleGI: 0
     - _SrcBlend: 5
@@ -56,6 +59,8 @@ Material:
     m_Colors:
     - _BaseColor: {r: 0.12, g: 0.72, b: 0.48, a: 0.09}
     - _Color: {r: 0.12, g: 0.72, b: 0.48, a: 0.09}
+    - _DotColor: {r: 0.14, g: 0.88, b: 0.6, a: 0.72}
+    - _FillColor: {r: 0.1, g: 0.72, b: 0.5, a: 0.045}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &2101050013216647481

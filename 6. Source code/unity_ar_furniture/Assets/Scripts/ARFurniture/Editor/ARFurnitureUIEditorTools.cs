@@ -148,14 +148,14 @@ namespace ARFurniture.Editor
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.84f, 0.86f, 0.90f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.74f, 0.72f, 0.68f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.45f, 0.42f, 0.38f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.70f, 0.72f, 0.76f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.60f, 0.58f, 0.55f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.38f, 0.36f, 0.33f, 1f);
             DynamicGI.UpdateEnvironment();
 
-            CreateStudioDirLight("KeyLight", Quaternion.Euler(36f, -26f, 0f), new Color(1.0f, 0.97f, 0.92f), 1.12f);
-            CreateStudioPointLight("FrontFill", new Vector3(-2.4f, 1.8f, -3.2f), new Color(1.0f, 0.97f, 0.94f), 4.5f, 16f);
-            CreateStudioPointLight("CoolRim", new Vector3(2.8f, 2.4f, 2.2f), new Color(0.80f, 0.90f, 1.0f), 5.0f, 16f);
+            CreateStudioDirLight("KeyLight", Quaternion.Euler(38f, -28f, 0f), new Color(1.0f, 0.97f, 0.92f), 0.92f);
+            CreateStudioPointLight("FrontFill", new Vector3(-2.4f, 1.8f, -3.2f), new Color(1.0f, 0.97f, 0.94f), 2.2f, 16f);
+            CreateStudioPointLight("CoolRim", new Vector3(2.8f, 2.4f, 2.2f), new Color(0.82f, 0.90f, 1.0f), 2.6f, 16f);
 
             GameObject camGo = new GameObject("ThumbCamera");
             Camera cam = camGo.AddComponent<Camera>();
@@ -456,6 +456,14 @@ namespace ARFurniture.Editor
             hud.InitializeForEditorPreview(cam, defenseMode: false, catalogState: ARFurnitureHUD.CatalogSheetState.Closed, showOnboarding: true);
             CaptureCameraToPng(cam, rt, Path.Combine(outDir, "09_ar_onboarding_scan.png"));
 
+            // 10. Settings Popover (khong bi The Tam chieu lo chu phia sau + co nut Quet lai mat san Reset AR)
+            sofaInst.SetActive(true);
+            tableInst.SetActive(true);
+            SetPrivateField(ctrl, "m_HasValidPreviewTarget", true);
+            SetPrivateField(ctrl, "m_PlacedObjects", new List<GameObject> { sofaInst, tableInst });
+            hud.InitializeForEditorPreview(cam, defenseMode: true, showPopover: true, showCamGeo: true);
+            CaptureCameraToPng(cam, rt, Path.Combine(outDir, "10_settings_popover.png"));
+
             // Xoa slot tam khoi persistentDataPath de khong de lai du lieu gia
             RoomLayoutStorage.DeleteSlot(1);
 
@@ -467,7 +475,7 @@ namespace ARFurniture.Editor
             if (!string.IsNullOrEmpty(prevScene) && File.Exists(prevScene))
                 EditorSceneManager.OpenScene(prevScene, OpenSceneMode.Single);
 
-            Debug.Log($"[ARFurnitureUIEditorTools] Da chup xong 9 anh Spatial Glass Pro v5.2 tai {outDir}");
+            Debug.Log($"[ARFurnitureUIEditorTools] Da chup xong 10 anh Spatial Glass Pro v5.3 tai {outDir}");
         }
 
         private static void BuildMockLivingRoomBackdrop()

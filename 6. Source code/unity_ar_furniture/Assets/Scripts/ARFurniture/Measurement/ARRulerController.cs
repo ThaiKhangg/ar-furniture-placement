@@ -71,6 +71,7 @@ namespace ARFurniture.Measurement
         private LineRenderer m_BackLine;
         private GameObject m_MarkerA;
         private GameObject m_MarkerB;
+        private bool m_VisualsVisible = true;
 
         private const float MinTapIntervalSec = 0.22f;
         public const float MinValidSpanMeters = 0.05f;
@@ -84,6 +85,9 @@ namespace ARFurniture.Measurement
         public float HorizontalSpanMeters => HasMeasurement
             ? Vector2.Distance(new Vector2(m_PointA.x, m_PointA.z), new Vector2(m_PointB.x, m_PointB.z))
             : 0f;
+        public float PrimarySpanMeters => HorizontalSpanMeters > MinValidSpanMeters ? HorizontalSpanMeters : LastDistanceMeters;
+        public bool HasSignificantHeightDelta => HasMeasurement && Mathf.Abs(LastDistanceMeters - PrimarySpanMeters) >= 0.04f;
+        public bool VisualsVisible => m_VisualsVisible;
         public float SpanAlignYawDeg => HasMeasurement ? ComputeSpanAlignYawDeg(m_PointA, m_PointB) : 0f;
         public float LastErrorCm { get; private set; }
         public bool LastUsedDepthApi { get; private set; }
@@ -181,6 +185,13 @@ namespace ARFurniture.Measurement
             UpdateVisuals();
         }
 
+        public void SetVisualsVisible(bool visible)
+        {
+            if (m_VisualsVisible == visible) return;
+            m_VisualsVisible = visible;
+            UpdateVisuals();
+        }
+
         public bool TryGetWorldPoint(Vector2 screenPos, out Vector3 worldPoint, out RulerMeasurementSource source)
         {
             // Uu tien 1: Luoi 3D LiDAR (iPhone Pro / iPad Pro) - chinh xac ca tuong trang tron
@@ -201,13 +212,20 @@ namespace ARFurniture.Measurement
                 return true;
             }
 
-            // Uu tien 3: Raycast mat phang ARPlane (hoat dong tren moi may ARCore / ARKit)
+            // Uu tien 3: Raycast mat phang ARPlane (da giac xac nhan -> uoc luong tren gach trang bong)
             source = RulerMeasurementSource.Raycast;
-            if (raycastManager != null &&
-                raycastManager.Raycast(screenPos, m_RaycastHits, TrackableType.PlaneWithinPolygon))
+            if (raycastManager != null)
             {
-                worldPoint = m_RaycastHits[0].pose.position;
-                return true;
+                if (raycastManager.Raycast(screenPos, m_RaycastHits, TrackableType.PlaneWithinPolygon) && m_RaycastHits.Count > 0)
+                {
+                    worldPoint = m_RaycastHits[0].pose.position;
+                    return true;
+                }
+                if (raycastManager.Raycast(screenPos, m_RaycastHits, TrackableType.PlaneWithinBounds | TrackableType.PlaneEstimated) && m_RaycastHits.Count > 0)
+                {
+                    worldPoint = m_RaycastHits[0].pose.position;
+                    return true;
+                }
             }
 
             worldPoint = Vector3.zero;
@@ -449,13 +467,13 @@ namespace ARFurniture.Measurement
 
         private GameObject CreateEndpointMarker(string markerName, Color accentColor)
         {
-            // Diem neo tron phang bam sat san gom vien toi tang tuong phan + vong trang + cham xanh tam
+            // Diem neo tron phang gon gang (5.6cm) bam sat san gom vien toi tang tuong phan + vong trang + cham xanh tam
             GameObject root = new GameObject(markerName);
             root.transform.SetParent(transform, false);
 
-            CreateFloorDisc(root.transform, "OuterDark", 0.112f, 0.004f, new Color(0.05f, 0.08f, 0.16f, 0.85f));
-            CreateFloorDisc(root.transform, "WhiteRing", 0.086f, 0.006f, Color.white);
-            CreateFloorDisc(root.transform, "CoreDot",   0.046f, 0.008f, accentColor);
+            CreateFloorDisc(root.transform, "OuterDark", 0.056f, 0.008f, new Color(0.05f, 0.08f, 0.16f, 0.88f));
+            CreateFloorDisc(root.transform, "WhiteRing", 0.042f, 0.010f, Color.white);
+            CreateFloorDisc(root.transform, "CoreDot",   0.022f, 0.012f, accentColor);
 
             root.SetActive(false);
             return root;
@@ -511,38 +529,47 @@ namespace ARFurniture.Measurement
 
         private void UpdateVisuals()
         {
+            bool showA = m_VisualsVisible && m_HasPointA;
+            bool showB = m_VisualsVisible && m_HasPointB;
             if (m_MarkerA != null)
             {
-                m_MarkerA.SetActive(m_HasPointA);
-                if (m_HasPointA) m_MarkerA.transform.position = m_PointA;
+                m_MarkerA.SetActive(showA);
+                if (showA) m_MarkerA.transform.position = m_PointA;
             }
             if (m_MarkerB != null)
             {
-                m_MarkerB.SetActive(m_HasPointB);
-                if (m_HasPointB) m_MarkerB.transform.position = m_PointB;
+                m_MarkerB.SetActive(showB);
+                if (showB) m_MarkerB.transform.position = m_PointB;
             }
             if (rulerLine == null) return;
-            if (m_HasPointA && m_HasPointB)
+            if (m_VisualsVisible && m_HasPointA && m_HasPointB)
             {
-                Vector3 aBack = m_PointA + Vector3.up * 0.007f;
-                Vector3 bBack = m_PointB + Vector3.up * 0.007f;
-                Vector3 aCore = m_PointA + Vector3.up * 0.011f;
-                Vector3 bCore = m_PointB + Vector3.up * 0.011f;
+                Vector3 aBack = m_PointA + Vector3.up * 0.009f;
+                Vector3 bBack = m_PointB + Vector3.up * 0.009f;
+                Vector3 aCore = m_PointA + Vector3.up * 0.013f;
+                Vector3 bCore = m_PointB + Vector3.up * 0.013f;
 
                 if (m_BackLine != null)
                 {
+                    m_BackLine.enabled = true;
                     m_BackLine.positionCount = 2;
                     m_BackLine.SetPosition(0, aBack);
                     m_BackLine.SetPosition(1, bBack);
                 }
+                rulerLine.enabled = true;
                 rulerLine.positionCount = 2;
                 rulerLine.SetPosition(0, aCore);
                 rulerLine.SetPosition(1, bCore);
             }
             else
             {
-                if (m_BackLine != null) m_BackLine.positionCount = 0;
+                if (m_BackLine != null)
+                {
+                    m_BackLine.positionCount = 0;
+                    m_BackLine.enabled = false;
+                }
                 rulerLine.positionCount = 0;
+                rulerLine.enabled = false;
             }
         }
     }

@@ -11,7 +11,7 @@ namespace ARFurniture.UI
     public static class HapticFeedbackHelper
     {
         private static float s_LastHapticTime = -10f;
-        private const float MinIntervalSec = 0.045f;
+        private const float MinIntervalSec = 0.12f;
 
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")]

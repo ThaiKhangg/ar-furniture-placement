@@ -76,16 +76,15 @@ namespace ARFurniture.Editor
             // 2. Tao 6 Prefab noi that tu mo hinh .obj va Metadata JSON
             List<GameObject> furniturePrefabs = BuildFurniturePrefabs();
 
-            // 3. Tao Prefab va 3 vat lieu hien thi mat phang AR (trong suot nhe de thay ro nen san that va bong do)
-            Material floorPlaneMat = EnsureTranslucentPlaneMaterial(
-                $"{MaterialsDir}/ARPlaneTranslucent.mat",
-                new Color(0.12f, 0.72f, 0.48f, 0.09f));
+            // 3. Tao Prefab va 3 vat lieu hien thi mat phang AR (luoi cham bi nhe tren san, khong to xanh dac tuong)
+            Material floorPlaneMat = EnsureFloorDotGridMaterial(
+                $"{MaterialsDir}/ARPlaneTranslucent.mat");
             Material obstaclePlaneMat = EnsureTranslucentPlaneMaterial(
                 $"{MaterialsDir}/ARObstaclePlane.mat",
-                new Color(0.95f, 0.30f, 0.14f, 0.26f));
+                new Color(0.95f, 0.30f, 0.14f, 0.22f));
             Material wallPlaneMat = EnsureTranslucentPlaneMaterial(
                 $"{MaterialsDir}/ARWallPlane.mat",
-                new Color(0.55f, 0.78f, 0.96f, 0.05f));
+                new Color(0.55f, 0.80f, 0.98f, 0.035f));
             GameObject planePrefab = BuildPlaneVisualPrefab(floorPlaneMat);
             MeshFilter lidarMeshPrefab = BuildLiDARMeshPrefab();
 
@@ -184,6 +183,7 @@ namespace ARFurniture.Editor
             SetSerializedRef(cameraGeo, "arCamera", arCam);
             SetSerializedRef(cameraGeo, "cameraManager", camManager);
 
+            SetSerializedRef(tracker, "arCamera", arCam);
             SetSerializedRef(tracker, "planeManager", planeManager);
             SetSerializedRef(tracker, "pointCloudManager", pointCloudManager);
             SetSerializedRef(tracker, "floorPlaneMaterial", floorPlaneMat);
@@ -865,6 +865,33 @@ namespace ARFurniture.Editor
                 if (saved != null) result.Add(saved);
             }
             return result;
+        }
+
+        private static Material EnsureFloorDotGridMaterial(string matPath)
+        {
+            Shader dotShader = Shader.Find("ARFurniture/ARFloorDotGrid");
+            if (dotShader == null)
+                return EnsureTranslucentPlaneMaterial(matPath, new Color(0.12f, 0.72f, 0.48f, 0.09f));
+
+            Material planeMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (planeMat == null)
+            {
+                planeMat = new Material(dotShader);
+                AssetDatabase.CreateAsset(planeMat, matPath);
+            }
+            else if (planeMat.shader != dotShader)
+            {
+                planeMat.shader = dotShader;
+            }
+            planeMat.SetColor("_DotColor", new Color(0.14f, 0.88f, 0.60f, 0.72f));
+            planeMat.SetColor("_FillColor", new Color(0.10f, 0.72f, 0.50f, 0.045f));
+            planeMat.SetFloat("_GridSpacing", 0.18f);
+            planeMat.SetFloat("_DotRadius", 0.085f);
+            planeMat.SetFloat("_FadeStart", 2.6f);
+            planeMat.SetFloat("_FadeEnd", 5.2f);
+            planeMat.renderQueue = (int)RenderQueue.Transparent - 10;
+            EditorUtility.SetDirty(planeMat);
+            return planeMat;
         }
 
         private static Material EnsureTranslucentPlaneMaterial(string matPath, Color color)
