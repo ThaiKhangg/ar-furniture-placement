@@ -467,7 +467,7 @@ def test_csharp_static_hygiene():
             if fn.endswith(".cs"):
                 cs_files.append(os.path.join(dirpath, fn))
 
-    assert len(cs_files) == 21, f"Can du 21 tep C#, hien co {len(cs_files)}"
+    assert len(cs_files) == 27, f"Can du 27 tep C#, hien co {len(cs_files)}"
 
     deprecated_patterns = [r"\bFindObjectOfType\b", r"\.planesChanged\b"]
     forbidden_patterns = [r"\u2014", r"[\U0001F300-\U0001FAFF]"]
@@ -502,8 +502,11 @@ def test_csharp_static_hygiene():
     assert os.path.exists(font_path), "Thieu font tieng Viet Assets/Resources/Fonts/DejaVuSans.ttf"
     shader_path = os.path.join(unity_root, "Assets", "Shaders", "ARFurniture", "TransparentShadowReceiver.shader")
     assert os.path.exists(shader_path), "Thieu shader URP Shadow Catcher"
+    assert os.path.exists(os.path.join(unity_root, "Assets", "Shaders", "ARFurniture", "SpatialGlassBlur.shader")), "Thieu shader SpatialGlassBlur"
+    assert os.path.exists(os.path.join(unity_root, "Assets", "Shaders", "ARFurniture", "CollisionFresnelRim.shader")), "Thieu shader CollisionFresnelRim"
+    assert os.path.exists(os.path.join(unity_root, "Assets", "Plugins", "iOS", "ARFurnitureHaptics.mm")), "Thieu plugin iOS Haptics"
 
-    print(f"  -> PASS: {len(cs_files)}/21 tep C# can bang ngoac, dung ten lop, chuan AR Foundation 6 (ARCore+ARKit+LiDAR), du tai nguyen ({len(obj_files)} .obj, {len(tex_files)} .jpg, font TV, URP Shadow Catcher), sach 100% dau vet.")
+    print(f"  -> PASS: {len(cs_files)}/27 tep C# can bang ngoac, dung ten lop, chuan AR Foundation 6 (ARCore+ARKit+LiDAR) + Spatial Glass Pro v5.1, du 3 shader URP + Haptics iOS/Android, sach 100% dau vet.")
 
 
 if __name__ == "__main__":

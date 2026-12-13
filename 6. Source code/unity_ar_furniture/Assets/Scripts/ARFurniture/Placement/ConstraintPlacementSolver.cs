@@ -30,7 +30,13 @@ namespace ARFurniture.Placement
         public Quaternion FinalRotation;
         public bool WasAutoSnapped;
         public bool WasWallSnapped;
+        public bool HasSnappedWallSegment;
+        public Vector3 SnappedWallPoint;
+        public Vector3 SnappedWallTangent;
         public float SolveTimeMs;
+
+        /// <summary>Do lech/xuyen sau va cham hoac vuot bien (cm) dung cho nhan canh bao truc quan.</summary>
+        public float ShortfallCm => Mathf.Max(EnergyCol, EnergyBound) * 100f;
     }
 
     public struct PlacedItemOBB
@@ -138,7 +144,7 @@ namespace ARFurniture.Placement
                 if (metadata != null && metadata.againstWall && floorPolygonXZ != null && floorPolygonXZ.Count >= 3)
                 {
                     if (TryComputeWallSnapPose(snappedBase, rotation, metadata, hostPlaneY, floorPolygonXZ, scale,
-                        out Vector3 wallPos, out Quaternion wallRot))
+                        out Vector3 wallPos, out Quaternion wallRot, out Vector3 wallPt, out Vector3 wallTangent))
                     {
                         bool wallDepthOk = depthClear || (wallPos - snappedBase).sqrMagnitude > 0.02f;
                         PlacementEvaluation wallEval = EvaluateAtPose(
@@ -150,6 +156,9 @@ namespace ARFurniture.Placement
                             wallEval.FinalRotation = wallRot;
                             wallEval.WasAutoSnapped = true;
                             wallEval.WasWallSnapped = true;
+                            wallEval.HasSnappedWallSegment = true;
+                            wallEval.SnappedWallPoint = wallPt;
+                            wallEval.SnappedWallTangent = wallTangent;
                             wallEval.SolveTimeMs = (Time.realtimeSinceStartup - tStart) * 1000f;
                             return wallEval;
                         }
@@ -490,10 +499,14 @@ namespace ARFurniture.Placement
             IReadOnlyList<Vector2> floorPolygonXZ,
             float uniformScale,
             out Vector3 wallPos,
-            out Quaternion wallRot)
+            out Quaternion wallRot,
+            out Vector3 wallPoint,
+            out Vector3 wallTangent)
         {
             wallPos = pos;
             wallRot = currentRot;
+            wallPoint = pos;
+            wallTangent = Vector3.right;
 
             Vector2 pXZ = new Vector2(pos.x, pos.z);
             if (!FloorBoundaryChecker.FindNearestBoundaryWall(pXZ, floorPolygonXZ, out Vector2 closest, out Vector2 inwardN, out float dist))
@@ -512,6 +525,8 @@ namespace ARFurniture.Placement
 
             Vector2 snappedXZ = closest + inwardN * backExtent;
             wallPos = new Vector3(snappedXZ.x, hostPlaneY, snappedXZ.y);
+            wallPoint = new Vector3(closest.x, hostPlaneY, closest.y);
+            wallTangent = new Vector3(-inwardN.y, 0f, inwardN.x).normalized;
             return true;
         }
 

@@ -69,6 +69,8 @@ namespace ARFurniture.Tracking
         public int StaticObstacleCount => m_StaticObstacles.Count;
         public bool HasPendingSecondTap => m_HasPendingFirstCorner;
         public IReadOnlyList<Vector2> RoomPolygonXZ => IsRoomClosed ? m_RoomPolygonXZ : null;
+        public IReadOnlyList<Vector2> RawRoomCornersXZ => m_RoomPolygonXZ;
+        public Vector3 PendingFirstCorner => m_PendingFirstCorner;
         public IReadOnlyList<PlacedItemOBB> StaticObstacles => m_StaticObstacles;
 
         private string JsonPath => Path.Combine(Application.persistentDataPath, roomJsonFileName);

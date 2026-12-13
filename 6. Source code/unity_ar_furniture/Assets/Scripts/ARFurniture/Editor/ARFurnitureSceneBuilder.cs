@@ -68,6 +68,7 @@ namespace ARFurniture.Editor
             EnsureFolder(ScenesDir);
             AssetDatabase.Refresh();
             ConfigureImportedNormalMaps();
+            ARFurnitureUIEditorTools.ConfigureUISpriteAssets();
 
             // 1. Cau hinh URP kem ARBackgroundRendererFeature de hien thi hinh camera AR
             SetupURPWithARBackground();
@@ -172,6 +173,7 @@ namespace ARFurniture.Editor
             LiDARMeshObstacleProvider lidarProvider = mgrObj.AddComponent<LiDARMeshObstacleProvider>();
             FloorShadowReceiver shadowReceiver = mgrObj.AddComponent<FloorShadowReceiver>();
             DimensionGizmoRenderer dimGizmo = mgrObj.AddComponent<DimensionGizmoRenderer>();
+            WorldSpacePlacementGuides worldGuides = mgrObj.AddComponent<WorldSpacePlacementGuides>();
             ConstraintPlacementSolver solver = mgrObj.AddComponent<ConstraintPlacementSolver>();
             ExperimentModeSwitcher switcher = mgrObj.AddComponent<ExperimentModeSwitcher>();
             ExperimentMetricsLogger logger = mgrObj.AddComponent<ExperimentMetricsLogger>();
@@ -218,6 +220,7 @@ namespace ARFurniture.Editor
             SetSerializedRef(controller, "arRuler", ruler);
             SetSerializedRef(controller, "dimensionGizmo", dimGizmo);
             SetSerializedRef(controller, "lidarMeshProvider", lidarProvider);
+            SetSerializedRef(controller, "worldGuides", worldGuides);
             SetSerializedObjectList(controller, "furniturePrefabs", furniturePrefabs);
 
             SetSerializedRef(hud, "arCamera", arCam);
@@ -446,13 +449,15 @@ namespace ARFurniture.Editor
             }
             urpAsset.useSRPBatcher = true;
 
-            // Bat bong do mem thoi gian thuc cho URP Shadow Catcher (Y1)
+            // Bat bong do mem thoi gian thuc (Y1) + OpaqueTexture 2xBilinear cho Kawase Blur Spatial Glass (Lop 3)
             SerializedObject urpSo = new SerializedObject(urpAsset);
             SetBoolProp(urpSo, "m_MainLightShadowsSupported", true);
             SetBoolProp(urpSo, "m_SoftShadowsSupported", true);
             SetIntProp(urpSo, "m_MainLightShadowmapResolution", 2048);
             SetFloatProp(urpSo, "m_ShadowDistance", 12.0f);
             SetIntProp(urpSo, "m_ShadowCascadeCount", 2);
+            SetBoolProp(urpSo, "m_RequireOpaqueTexture", true);
+            SetIntProp(urpSo, "m_OpaqueDownsampling", 1);
             urpSo.ApplyModifiedPropertiesWithoutUndo();
 
             EditorUtility.SetDirty(urpAsset);
@@ -674,6 +679,15 @@ namespace ARFurniture.Editor
                     mat.SetInt("_ZWrite", 0);
                 }
                 AssetDatabase.CreateAsset(mat, matPath);
+            }
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
             }
             mat.renderQueue = (int)RenderQueue.Transparent - 2; // 2998: tren bong dong URP (2995) va san AR (2990)
             if (shadowTex != null)

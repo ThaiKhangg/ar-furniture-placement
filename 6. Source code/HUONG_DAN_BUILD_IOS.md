@@ -1,6 +1,6 @@
 # Hướng dẫn Build & Cài đặt ứng dụng AR Furniture Placement lên iPhone (iOS / ARKit)
 
-Dự án Unity 6 + AR Foundation (`6.7.1`) đã được cấu hình sẵn gói `com.unity.xr.arkit` (`6.7.1`, đã vá triệt để lỗi xoay 90° `statusBarOrientation` trên iOS 27 / Xcode 27 SDK), khóa hướng dọc `Portrait`, chạy 60 FPS và có menu dựng tự động cho iOS. Khoảng 95% mã nguồn C# chạy chung cho cả Android (ARCore) và iPhone (ARKit).
+Dự án Unity 6 + AR Foundation (`6.7.1`) đã được cấu hình sẵn gói `com.unity.xr.arkit` (`6.7.1`, đã vá triệt để lỗi xoay 90° `statusBarOrientation` trên iOS 27 / Xcode 27 SDK), giao diện **Spatial Glass Pro v5.2** (uGUI Retina + Kawase Blur URP + HDR Fresnel Rim + vòng chia độ 3D tương thích Metal + rung phản hồi iOS `ARFurnitureHaptics.mm`), khóa hướng dọc `Portrait`, chạy 60 FPS và có menu dựng tự động cho iOS. Khoảng 95% mã nguồn C# chạy chung cho cả Android (ARCore) và iPhone (ARKit).
 
 > **Lưu ý thiết bị iPhone 14 & iPhone dòng Pro:**
 > - **iPhone 14 bản tiêu chuẩn:** Hỗ trợ đầy đủ Apple ARKit (VIO 6-DoF ổn định, `PlaneClassifications` tự nhận biết Sàn/Bàn/Ghế/Sofa, ánh sáng HDR, bóng đổ URP Shadow Catcher, nối thẳng `Thước đo AR -> Khớp kích thước / Gợi ý 1:1`, và nhận diện đồ thật bằng phân tầng mặt phẳng + đám mây điểm 3D). Mô-đun LiDAR (`ARMeshManager`) tự tắt nhẹ nhàng không tốn CPU.
@@ -10,7 +10,7 @@ Dự án Unity 6 + AR Foundation (`6.7.1`) đã được cấu hình sẵn gói 
 
 1. Cài **Xcode** (bản mới nhất từ Mac App Store) và đăng nhập sẵn 1 tài khoản **Apple ID thường (miễn phí)** trong *Xcode -> Settings -> Accounts*.
 2. Cài **Unity Hub** + **Unity 6000.0.85f2** kèm module **iOS Build Support**.
-3. Clone repository của nhóm vào đường dẫn **không dấu tiếng Việt**:
+3. Clone repository của nhóm vào đường dẫn **không dấu tiếng Việt** (nếu máy Mac đã clone trước đó thì chỉ cần chạy `cd ~/ar-furniture-placement && git pull origin main`):
    ```bash
    git clone https://github.com/ThaiKhangg/ar-furniture-placement.git ~/ar-furniture-placement
    ```

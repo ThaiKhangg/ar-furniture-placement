@@ -10,6 +10,7 @@ using ARFurniture.Geometry;
 using ARFurniture.Measurement;
 using ARFurniture.Rendering;
 using ARFurniture.Tracking;
+using ARFurniture.UI;
 
 namespace ARFurniture.Placement
 {
@@ -50,6 +51,7 @@ namespace ARFurniture.Placement
         [SerializeField] private ARRulerController arRuler;
         [SerializeField] private DimensionGizmoRenderer dimensionGizmo;
         [SerializeField] private LiDARMeshObstacleProvider lidarMeshProvider;
+        [SerializeField] private WorldSpacePlacementGuides worldGuides;
 
         [Header("Cau hinh ty le thu nho chu dong (mac dinh 1/3 -> 1:1)")]
         [Tooltip("Ty le thu nho nho nhat cho phep (mac dinh 1/3 = 0.333, co the thay doi trong Inspector).")]
@@ -119,6 +121,11 @@ namespace ARFurniture.Placement
         private int m_LastSolvedItemKey = -1;
         private const float ReSolveMoveThresholdSq = 0.01f * 0.01f;
 
+        // Theo doi chuyen trang thai de kich hoat phan hoi rung nhe dung thoi diem (tranh rung lien tuc)
+        private bool m_WasWallSnappedPrev;
+        private bool m_WasBlockedPrev;
+        private int m_LastRotateBucket = int.MinValue;
+        private int m_LayoutStorageVersion;
         // Thong bao ngan gon cho thao tac Khop khe / Luu tai bo cuc
         private string m_TransientStatusMessage = "";
         private float m_TransientMessageUntilTime;
@@ -147,6 +154,23 @@ namespace ARFurniture.Placement
         public int LiDARMeshCount => lidarMeshProvider != null ? lidarMeshProvider.ActiveMeshCount : 0;
         public ARCameraGeometryInfo CameraGeometry => cameraGeometry;
         public DimensionGizmoRenderer DimensionGizmo => dimensionGizmo;
+        public WorldSpacePlacementGuides WorldGuides => worldGuides;
+        public IReadOnlyList<PlacedItemOBB> AllObstaclesReadOnly => m_AllObstacleOBBs;
+        public int LayoutStorageVersion => m_LayoutStorageVersion;
+        public bool IsWallLaserVisible => worldGuides != null && worldGuides.IsWallLaserVisible;
+        public Vector3 WallBadgeWorldPos => worldGuides != null ? worldGuides.WallBadgeWorldPos : Vector3.zero;
+
+        public Vector3 ActiveTargetWorldTopPos
+        {
+            get
+            {
+                GameObject active = m_SelectedPlacedObject != null ? m_SelectedPlacedObject : (m_HasValidPreviewTarget ? m_PreviewObject : null);
+                FurnitureMetadata meta = m_SelectedPlacedMeta != null ? m_SelectedPlacedMeta : m_PreviewMeta;
+                if (active == null) return Vector3.zero;
+                float topH = meta != null ? (meta.halfExtents.y * 2f * ActiveScale) : ActiveScale;
+                return active.transform.position + Vector3.up * (topH + 0.14f);
+            }
+        }
 
         public string TransientStatusMessage =>
             Time.realtimeSinceStartup <= m_TransientMessageUntilTime ? m_TransientStatusMessage : "";
@@ -235,6 +259,11 @@ namespace ARFurniture.Placement
             if (arRuler == null) arRuler = FindAnyObjectByType<ARRulerController>();
             if (dimensionGizmo == null) dimensionGizmo = FindAnyObjectByType<DimensionGizmoRenderer>();
             if (lidarMeshProvider == null) lidarMeshProvider = FindAnyObjectByType<LiDARMeshObstacleProvider>();
+            if (worldGuides == null)
+            {
+                worldGuides = FindAnyObjectByType<WorldSpacePlacementGuides>();
+                if (worldGuides == null) worldGuides = gameObject.AddComponent<WorldSpacePlacementGuides>();
+            }
 
             m_FeaturePointClearCheck = CheckFeaturePointClearance;
             m_Catalog = FurnitureMetadata.LoadCatalog();
@@ -621,11 +650,50 @@ namespace ARFurniture.Placement
                 });
             }
 
-            bool saved = RoomLayoutStorage.SaveSlot(slotIndex, layout);
+            byte[] snapshotJpeg = CaptureRoomSnapshotJpeg();
+            bool saved = RoomLayoutStorage.SaveSlot(slotIndex, layout, snapshotJpeg);
+            if (saved)
+            {
+                m_LayoutStorageVersion++;
+                HapticFeedbackHelper.TriggerPlaceImpact();
+            }
             ShowTransientMessage(saved
                 ? $"Đã lưu Phương án {slotIndex} ({layout.items.Count} món)"
                 : $"Lỗi khi lưu Phương án {slotIndex}");
             return saved;
+        }
+
+        private byte[] CaptureRoomSnapshotJpeg()
+        {
+            if (arCamera == null) return null;
+            RenderTexture prevRt = arCamera.targetTexture;
+            RenderTexture prevActive = RenderTexture.active;
+            RenderTexture rt = null;
+            Texture2D tex = null;
+            try
+            {
+                const int w = 320;
+                const int h = 200;
+                rt = RenderTexture.GetTemporary(w, h, 16, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                arCamera.targetTexture = rt;
+                arCamera.Render();
+                RenderTexture.active = rt;
+                tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply();
+                return tex.EncodeToJPG(82);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+            finally
+            {
+                arCamera.targetTexture = prevRt;
+                RenderTexture.active = prevActive;
+                if (rt != null) RenderTexture.ReleaseTemporary(rt);
+                if (tex != null) Destroy(tex);
+            }
         }
 
         /// <summary>
@@ -672,6 +740,20 @@ namespace ARFurniture.Placement
         }
 
         public bool HasSavedLayoutSlot(int slotIndex) => RoomLayoutStorage.HasSavedSlot(slotIndex);
+        public LayoutSlotSummary GetLayoutSlotSummary(int slotIndex) => RoomLayoutStorage.GetSlotSummary(slotIndex);
+        public Texture2D LoadLayoutSlotThumbnail(int slotIndex) => RoomLayoutStorage.LoadSlotThumbnail(slotIndex);
+
+        public bool DeleteLayoutSlot(int slotIndex)
+        {
+            bool ok = RoomLayoutStorage.DeleteSlot(slotIndex);
+            if (ok)
+            {
+                m_LayoutStorageVersion++;
+                HapticFeedbackHelper.TriggerRotateTick();
+                ShowTransientMessage($"Đã xóa Phương án {slotIndex}");
+            }
+            return ok;
+        }
 
         public void ToggleAngleSnap()
         {
@@ -685,7 +767,10 @@ namespace ARFurniture.Placement
                 float curYaw = m_SelectedPlacedObject.transform.eulerAngles.y;
                 float nextYaw = Mathf.Repeat(curYaw + deltaDegrees, 360f);
                 if (m_AngleSnapEnabled && Mathf.Abs(deltaDegrees) >= 10f)
+                {
                     nextYaw = Mathf.Round(nextYaw / 15f) * 15f;
+                    HapticFeedbackHelper.TriggerRotateTick();
+                }
 
                 ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, Quaternion.Euler(0f, nextYaw, 0f), forceSolve: true);
                 return;
@@ -693,7 +778,10 @@ namespace ARFurniture.Placement
 
             m_PreviewYawDeg = Mathf.Repeat(m_PreviewYawDeg + deltaDegrees, 360f);
             if (m_AngleSnapEnabled && Mathf.Abs(deltaDegrees) >= 10f)
+            {
                 m_PreviewYawDeg = Mathf.Round(m_PreviewYawDeg / 15f) * 15f;
+                HapticFeedbackHelper.TriggerRotateTick();
+            }
             InvalidateSolverCache();
         }
 
@@ -752,6 +840,7 @@ namespace ARFurniture.Placement
 
             if (mode != ExperimentMode.BaselineA && !freshEval.IsValid)
             {
+                HapticFeedbackHelper.TriggerCollisionWarning();
                 if (metricsLogger != null) metricsLogger.RecordBlockedAttempt();
                 return false;
             }
@@ -762,6 +851,8 @@ namespace ARFurniture.Placement
 
             GameObject placed = InstantiateCurrentFurniture(finalPos, finalRot, m_PreviewScale, isPreview: false);
             AttachARAnchor(placed, m_LastHitPlane, new Pose(finalPos, finalRot));
+            SpringDropBounce.Play(placed, m_PreviewScale);
+            HapticFeedbackHelper.TriggerPlaceImpact();
 
             m_PlacedObjects.Add(placed);
             RebuildPlacedOBBList();
@@ -1037,15 +1128,22 @@ namespace ARFurniture.Placement
                 }
                 else if (m_TwoFingerMode == TwoFingerGestureMode.RotateYaw)
                 {
+                    float activeYaw;
                     if (m_SelectedPlacedObject != null)
                     {
-                        float nextYaw = Mathf.Repeat(m_SelectedPlacedObject.transform.eulerAngles.y - deltaAngle, 360f);
-                        ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, Quaternion.Euler(0f, nextYaw, 0f), forceSolve: false);
+                        activeYaw = Mathf.Repeat(m_SelectedPlacedObject.transform.eulerAngles.y - deltaAngle, 360f);
+                        ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, Quaternion.Euler(0f, activeYaw, 0f), forceSolve: false);
                     }
                     else
                     {
                         m_PreviewYawDeg = Mathf.Repeat(m_PreviewYawDeg - deltaAngle, 360f);
+                        activeYaw = m_PreviewYawDeg;
                     }
+
+                    int bucket = Mathf.FloorToInt(activeYaw / 15f);
+                    if (m_LastRotateBucket != int.MinValue && bucket != m_LastRotateBucket)
+                        HapticFeedbackHelper.TriggerRotateTick();
+                    m_LastRotateBucket = bucket;
                 }
                 return;
             }
@@ -1055,6 +1153,7 @@ namespace ARFurniture.Placement
             {
                 m_TwoFingerActive = false;
                 m_TwoFingerMode = TwoFingerGestureMode.Undecided;
+                m_LastRotateBucket = int.MinValue;
                 if (m_SelectedPlacedObject != null)
                 {
                     ApplyMoveToSelectedPlaced(m_SelectedPlacedObject.transform.position, m_SelectedPlacedObject.transform.rotation, forceSolve: true);
@@ -1219,11 +1318,16 @@ namespace ARFurniture.Placement
         {
             if (m_SelectedPlacedObject == null || m_SelectedPlacedMeta == null) return;
             WorldOBB obb = OBBTransformHelper.FromTransform(m_SelectedPlacedObject.transform, m_SelectedPlacedMeta);
-            Color col = (!m_LastEval.IsValid && modeSwitcher.CurrentMode != ExperimentMode.BaselineA)
-                ? invalidBoxColor
-                : selectedBoxColor;
+            bool blocked = !m_LastEval.IsValid && modeSwitcher.CurrentMode != ExperimentMode.BaselineA;
+            Color col = blocked ? invalidBoxColor : selectedBoxColor;
             DrawOBBWireframe(obb, col);
             DrawFloorReticle(obb, col);
+            if (worldGuides != null)
+            {
+                float floorY = ResolveFloorElevationY(m_SelectedPlacedObject.transform.position.y);
+                worldGuides.UpdateGuides(m_SelectedPlacedObject, obb, floorY, true, col, m_LastEval, blocked);
+            }
+            DispatchStateEdgeHaptics(m_LastEval.WasWallSnapped && m_LastEval.IsValid, blocked);
             if (dimensionGizmo != null)
             {
                 bool showDim = m_ShowDimensionGizmo || m_TwoFingerMode == TwoFingerGestureMode.PinchScale;
@@ -1318,6 +1422,7 @@ namespace ARFurniture.Placement
                 m_HasValidPreviewTarget = false;
                 SetPreviewVisible(false);
                 if (dimensionGizmo != null) dimensionGizmo.Hide();
+                if (worldGuides != null) worldGuides.HideAll();
                 return;
             }
 
@@ -1388,17 +1493,34 @@ namespace ARFurniture.Placement
             m_PreviewObject.transform.SetPositionAndRotation(m_LastEval.SuggestedPosition, m_LastEval.FinalRotation);
 
             WorldOBB previewObb = OBBTransformHelper.FromTransform(m_PreviewObject.transform, m_PreviewMeta);
+            bool blocked = modeSwitcher.CurrentMode != ExperimentMode.BaselineA && !m_LastEval.IsValid;
             Color boxCol = modeSwitcher.CurrentMode == ExperimentMode.BaselineA
                 ? validBoxColor
-                : (!m_LastEval.IsValid ? invalidBoxColor : (m_LastEval.WasAutoSnapped ? snappedBoxColor : validBoxColor));
+                : (blocked ? invalidBoxColor : (m_LastEval.WasAutoSnapped ? snappedBoxColor : validBoxColor));
             DrawOBBWireframe(previewObb, boxCol);
             DrawFloorReticle(previewObb, boxCol);
+            if (worldGuides != null)
+            {
+                bool showRing = m_TwoFingerMode == TwoFingerGestureMode.RotateYaw || m_LastEval.WasWallSnapped;
+                worldGuides.UpdateGuides(m_PreviewObject, previewObb, hostY, showRing, boxCol, m_LastEval, blocked);
+            }
+            DispatchStateEdgeHaptics(m_LastEval.WasWallSnapped && m_LastEval.IsValid, blocked);
             if (dimensionGizmo != null)
             {
                 bool showDim = m_ShowDimensionGizmo || m_TwoFingerMode == TwoFingerGestureMode.PinchScale;
                 if (showDim) dimensionGizmo.UpdateForOBB(previewObb);
                 else dimensionGizmo.Hide();
             }
+        }
+
+        private void DispatchStateEdgeHaptics(bool wallSnappedNow, bool blockedNow)
+        {
+            if (wallSnappedNow && !m_WasWallSnappedPrev)
+                HapticFeedbackHelper.TriggerWallSnap();
+            if (blockedNow && !m_WasBlockedPrev)
+                HapticFeedbackHelper.TriggerCollisionWarning();
+            m_WasWallSnappedPrev = wallSnappedNow;
+            m_WasBlockedPrev = blockedNow;
         }
 
         private IReadOnlyList<Vector2> ResolveActiveBoundary(ARPlane hitPlane)
@@ -1558,6 +1680,8 @@ namespace ARFurniture.Placement
                 m_ObbWireframe.enabled = false;
             if (m_FloorReticle != null && !visible && m_SelectedPlacedObject == null)
                 m_FloorReticle.enabled = false;
+            if (worldGuides != null && !visible && m_SelectedPlacedObject == null)
+                worldGuides.HideAll();
         }
 
         private void CreateWireframeRenderer()

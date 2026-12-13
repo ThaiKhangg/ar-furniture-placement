@@ -598,6 +598,63 @@ namespace ARFurniture.Editor
             }
         }
 
+        [Test]
+        public void SpatialGlassV51_WallLaserSegment_ShortfallCm_AndLayoutSnapshotSummary_Accurate()
+        {
+            GameObject go = new GameObject("TestSolverV51");
+            try
+            {
+                ConstraintPlacementSolver solver = go.AddComponent<ConstraintPlacementSolver>();
+                FurnitureMetadata sofa = go.AddComponent<FurnitureMetadata>();
+                sofa.itemId = "sofa_3seat";
+                sofa.localCenter = new Vector3(0f, 0.44f, 0f);
+                sofa.halfExtents = new Vector3(1.075f, 0.44f, 0.365f);
+                sofa.againstWall = true;
+                sofa.clearanceBackMeters = 0.05f;
+                sofa.allowedSupportTypes = new[] { "HorizontalUp" };
+
+                // 1. Kiem tra Wall-Snap cung cap dung diem chan tuong & vector tiep tuyen cho tia laser 0 do
+                PlacementEvaluation wallEv = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedC,
+                    new Vector3(0f, 0f, 1.95f), // sat canh tuong z = 2.5m
+                    Quaternion.Euler(0f, 15f, 0f),
+                    sofa, 0f, "HorizontalUp", RectRoom4x5, null);
+
+                Assert.IsTrue(wallEv.IsValid && wallEv.WasWallSnapped, "Proposed C phai hut sat tuong");
+                Assert.IsTrue(wallEv.HasSnappedWallSegment, "Phai cung cap toa do doan tuong de ve tia laser");
+                Assert.AreEqual(2.5f, wallEv.SnappedWallPoint.z, 0.05f, "Chan tuong hut phai nam tai z=2.5m");
+                Assert.Greater(Mathf.Abs(wallEv.SnappedWallTangent.x), 0.95f, "Vector tiep tuyen tuong phai nam doc truc X");
+
+                // 2. Kiem tra ShortfallCm bao dung so cm bi thieu khi va cham
+                var obs = new List<PlacedItemOBB>
+                {
+                    new PlacedItemOBB
+                    {
+                        InstanceId = 77,
+                        Obb = OBBTransformHelper.FromPose(new Vector3(1.20f, 0f, 0f), Quaternion.identity, new Vector3(0f, 0.4f, 0f), new Vector3(0.30f, 0.4f, 0.40f)),
+                        IsRealObstacle = true
+                    }
+                };
+                PlacementEvaluation colEv = solver.EvaluatePlacement(
+                    ExperimentMode.ProposedB, Vector3.zero, Quaternion.identity, sofa, 0f, "HorizontalUp", RectRoom4x5, obs);
+                Assert.IsFalse(colEv.IsValid);
+                Assert.Greater(colEv.ShortfallCm, 10f, "Do xuyen sau va cham (ShortfallCm) phai lon hon 10cm");
+
+                // 3. Kiem tra dinh dang ngay gio luu Phuong an, xoa slot va cong thuc CapsulePpu chuan ban nguyet
+                Assert.AreEqual("12/12 · 16:45", RoomLayoutStorage.FormatShortDate("2026-12-12 16:45:10"));
+                Assert.AreEqual(124f / 38f, ARFurniture.UI.ARFurnitureUITheme.CapsulePpu(38f), 1e-4f);
+                var testSlot = new SavedRoomLayout { savedAtIso = "2026-12-12 16:45:10", items = new List<SavedFurnitureItem> { new SavedFurnitureItem { itemId = "sofa_3seat", uniformScale = 1f } } };
+                Assert.IsTrue(RoomLayoutStorage.SaveSlot(4, testSlot));
+                Assert.IsTrue(RoomLayoutStorage.HasSavedSlot(4));
+                Assert.IsTrue(RoomLayoutStorage.DeleteSlot(4));
+                Assert.IsFalse(RoomLayoutStorage.HasSavedSlot(4));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [MenuItem("AR Furniture/4. Run C# EditMode Self-Tests")]
         public static void RunEditModeSelfTestsBatch()
         {
@@ -619,6 +676,7 @@ namespace ARFurniture.Editor
                 (nameof(LiDARMeshObstacle_HeightFilteringAndRotatedOBB_Accurate), suite.LiDARMeshObstacle_HeightFilteringAndRotatedOBB_Accurate),
                 (nameof(MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles), suite.MeasuredSpanToSolverIntegration_ScaledItemFitsBetweenObstacles),
                 (nameof(MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate), suite.MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate),
+                (nameof(SpatialGlassV51_WallLaserSegment_ShortfallCm_AndLayoutSnapshotSummary_Accurate), suite.SpatialGlassV51_WallLaserSegment_ShortfallCm_AndLayoutSnapshotSummary_Accurate),
             };
 
             int passed = 0;

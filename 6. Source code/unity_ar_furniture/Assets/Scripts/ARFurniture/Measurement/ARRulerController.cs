@@ -52,8 +52,8 @@ namespace ARFurniture.Measurement
 
         [Header("Hien thi thuoc do 3D")]
         [SerializeField] private LineRenderer rulerLine;
-        [SerializeField] private float lineWidth = 0.008f;
-        [SerializeField] private Color lineColor = new Color(0.11f, 0.72f, 0.45f, 1f);
+        [SerializeField] private float lineWidth = 0.011f;
+        [SerializeField] private Color lineColor = new Color(0.08f, 0.88f, 0.56f, 1f);
 
         [Header("Cac moc do chuan (met) de danh gia sai so tren may that")]
         [SerializeField] private float[] groundtruthPresetsMeters = { 0.50f, 0.80f, 1.00f, 1.20f, 1.50f, 2.00f, 2.50f, 3.00f };
@@ -68,6 +68,7 @@ namespace ARFurniture.Measurement
         private Vector3 m_PointA;
         private Vector3 m_PointB;
         private float m_LastPickTime = -10f;
+        private LineRenderer m_BackLine;
         private GameObject m_MarkerA;
         private GameObject m_MarkerB;
 
@@ -169,8 +170,15 @@ namespace ARFurniture.Measurement
             LastDistanceMeters = 0f;
             LastErrorCm = 0f;
             if (rulerLine != null) rulerLine.positionCount = 0;
+            if (m_BackLine != null) m_BackLine.positionCount = 0;
             if (m_MarkerA != null) m_MarkerA.SetActive(false);
             if (m_MarkerB != null) m_MarkerB.SetActive(false);
+        }
+
+        public void RefreshVisuals()
+        {
+            EnsureLineRenderer();
+            UpdateVisuals();
         }
 
         public bool TryGetWorldPoint(Vector2 screenPos, out Vector3 worldPoint, out RulerMeasurementSource source)
@@ -402,6 +410,23 @@ namespace ARFurniture.Measurement
 
         private void EnsureLineRenderer()
         {
+            if (m_BackLine == null)
+            {
+                GameObject bg = new GameObject("ARRulerBackLine");
+                bg.transform.SetParent(transform, false);
+                m_BackLine = bg.AddComponent<LineRenderer>();
+                m_BackLine.useWorldSpace = true;
+                m_BackLine.startWidth = lineWidth * 2.1f;
+                m_BackLine.endWidth = lineWidth * 2.1f;
+                m_BackLine.numCapVertices = 6;
+                m_BackLine.material = new Material(Shader.Find("Sprites/Default"));
+                Color darkBg = new Color(0.04f, 0.07f, 0.14f, 0.78f);
+                m_BackLine.startColor = darkBg;
+                m_BackLine.endColor = darkBg;
+                m_BackLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                m_BackLine.receiveShadows = false;
+                m_BackLine.positionCount = 0;
+            }
             if (rulerLine == null)
             {
                 GameObject go = new GameObject("ARRulerLine");
@@ -410,24 +435,48 @@ namespace ARFurniture.Measurement
                 rulerLine.useWorldSpace = true;
                 rulerLine.startWidth = lineWidth;
                 rulerLine.endWidth = lineWidth;
+                rulerLine.numCapVertices = 6;
                 rulerLine.material = new Material(Shader.Find("Sprites/Default"));
                 rulerLine.startColor = lineColor;
                 rulerLine.endColor = lineColor;
+                rulerLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rulerLine.receiveShadows = false;
                 rulerLine.positionCount = 0;
             }
-            if (m_MarkerA == null) m_MarkerA = CreateEndpointMarker("RulerMarkerA", new Color(0.14f, 0.90f, 0.52f, 1f));
-            if (m_MarkerB == null) m_MarkerB = CreateEndpointMarker("RulerMarkerB", new Color(0.98f, 0.80f, 0.16f, 1f));
+            if (m_MarkerA == null) m_MarkerA = CreateEndpointMarker("RulerMarkerA", new Color(0.10f, 0.90f, 0.56f, 1f));
+            if (m_MarkerB == null) m_MarkerB = CreateEndpointMarker("RulerMarkerB", new Color(0.10f, 0.90f, 0.56f, 1f));
         }
 
-        private GameObject CreateEndpointMarker(string markerName, Color color)
+        private GameObject CreateEndpointMarker(string markerName, Color accentColor)
         {
-            GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            sphere.name = markerName;
-            sphere.transform.SetParent(transform, false);
-            sphere.transform.localScale = Vector3.one * 0.024f;
-            Collider col = sphere.GetComponent<Collider>();
-            if (col != null) Destroy(col);
-            MeshRenderer mr = sphere.GetComponent<MeshRenderer>();
+            // Diem neo tron phang bam sat san gom vien toi tang tuong phan + vong trang + cham xanh tam
+            GameObject root = new GameObject(markerName);
+            root.transform.SetParent(transform, false);
+
+            CreateFloorDisc(root.transform, "OuterDark", 0.112f, 0.004f, new Color(0.05f, 0.08f, 0.16f, 0.85f));
+            CreateFloorDisc(root.transform, "WhiteRing", 0.086f, 0.006f, Color.white);
+            CreateFloorDisc(root.transform, "CoreDot",   0.046f, 0.008f, accentColor);
+
+            root.SetActive(false);
+            return root;
+        }
+
+        private static void CreateFloorDisc(Transform parent, string name, float diameter, float yOffset, Color color)
+        {
+            GameObject cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cyl.name = name;
+            cyl.transform.SetParent(parent, false);
+            cyl.transform.localPosition = new Vector3(0f, yOffset, 0f);
+            cyl.transform.localScale = new Vector3(diameter, 0.0015f, diameter);
+
+            Collider col = cyl.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (Application.isPlaying) Destroy(col);
+                else DestroyImmediate(col);
+            }
+
+            MeshRenderer mr = cyl.GetComponent<MeshRenderer>();
             if (mr != null)
             {
                 Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
@@ -436,9 +485,8 @@ namespace ARFurniture.Measurement
                 else m.color = color;
                 mr.sharedMaterial = m;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
             }
-            sphere.SetActive(false);
-            return sphere;
         }
 
         private void UpdateVisuals()
@@ -456,12 +504,24 @@ namespace ARFurniture.Measurement
             if (rulerLine == null) return;
             if (m_HasPointA && m_HasPointB)
             {
+                Vector3 aBack = m_PointA + Vector3.up * 0.007f;
+                Vector3 bBack = m_PointB + Vector3.up * 0.007f;
+                Vector3 aCore = m_PointA + Vector3.up * 0.011f;
+                Vector3 bCore = m_PointB + Vector3.up * 0.011f;
+
+                if (m_BackLine != null)
+                {
+                    m_BackLine.positionCount = 2;
+                    m_BackLine.SetPosition(0, aBack);
+                    m_BackLine.SetPosition(1, bBack);
+                }
                 rulerLine.positionCount = 2;
-                rulerLine.SetPosition(0, m_PointA);
-                rulerLine.SetPosition(1, m_PointB);
+                rulerLine.SetPosition(0, aCore);
+                rulerLine.SetPosition(1, bCore);
             }
             else
             {
+                if (m_BackLine != null) m_BackLine.positionCount = 0;
                 rulerLine.positionCount = 0;
             }
         }
