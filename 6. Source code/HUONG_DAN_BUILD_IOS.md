@@ -1,16 +1,16 @@
-# Hướng dẫn Cập nhật Mã nguồn v5.3 & Build Ứng dụng AR Furniture Placement lên iPhone 14 (iOS / ARKit)
+# Hướng dẫn Cập nhật Mã nguồn v5.4 & Build Ứng dụng AR Furniture Placement lên iPhone 14 (iOS / ARKit)
 
-Tài liệu này hướng dẫn đầy đủ quy trình đồng bộ mã nguồn mới nhất từ GitHub, kiểm tra xác thực đúng phiên bản **v5.3 (Spatial Glass Pro + Vá lỗi thực tế iPhone 14)**, xuất dự án Xcode từ Unity 6 và cài đặt trực tiếp lên iPhone 14 trên máy macOS.
+Tài liệu này hướng dẫn đầy đủ quy trình đồng bộ mã nguồn mới nhất từ GitHub, kiểm tra xác thực đúng phiên bản **v5.4 (Spatial Glass Pro + Bộ tiện ích trải nghiệm thực tế & Thước đo kiểu Apple Measure)**, xuất dự án Xcode từ Unity 6 và cài đặt trực tiếp lên iPhone 14 trên máy macOS.
 
 > **LƯU Ý QUAN TRỌNG TRƯỚC KHI BẮT ĐẦU:**
-> Toàn bộ mã nguồn nâng cấp (AR Foundation `6.7.1` kèm cờ `UNITY_XR_ARKIT_LOADER_ENABLED` vá lỗi đen camera iOS, giao diện **Spatial Glass Pro v5.3** có nhãn tiếng Việt dưới toàn bộ nút icon, quét sàn đa tầng cho nền gạch trắng bóng, lưới chấm bi `ARFloorDotGrid`, 27 tệp C#, 4 shader URP, plugin rung iOS `ARFurnitureHaptics.mm`, phông `Be Vietnam Pro`) nằm trên nhánh `main` của repository GitHub:
+> Toàn bộ mã nguồn nâng cấp (AR Foundation `6.7.1` kèm cờ `UNITY_XR_ARKIT_LOADER_ENABLED` vá lỗi đen camera iOS, giao diện **Spatial Glass Pro v5.4** sạch chữ chuyên môn với nút `Xem phòng`, Thước đo AR kiểu Apple Measure ngắm vòng tâm `( • )` + nút `+` + dây xem trước thời gian thực + chấm điểm nhỏ `1.8 cm`, `Hoàn tác` từng bước trong Phòng S, `Nhân bản`, bước xoay `90°|15°|1°`, `Xóa hết đồ đã đặt`, tab `Danh sách đồ & kích thước chốt`, 27 tệp C#, 4 shader URP, plugin rung iOS `ARFurnitureHaptics.mm`, phông `Be Vietnam Pro`) nằm trên nhánh `main` của repository GitHub:
 > `https://github.com/ThaiKhangg/ar-furniture-placement.git`
 >
 > **Tuyệt đối KHÔNG kiểm tra hay build ngay trên thư mục local cũ trên máy Mac trước khi kéo code mới từ GitHub.** Các bản clone cũ trên máy Mac (từ ngày 11/12 trở về trước) vẫn là bản `v4.1` (`AR Foundation 6.0.8`) và thường có vài file Unity tự chỉnh sửa khi build lần trước làm chặn lệnh `git pull` thông thường.
 
 ---
 
-## Bước 1: Đồng bộ mã nguồn v5.3 mới nhất từ GitHub (BẮT BUỘC CHẠY ĐẦU TIÊN)
+## Bước 1: Đồng bộ mã nguồn v5.4 mới nhất từ GitHub (BẮT BUỘC CHẠY ĐẦU TIÊN)
 
 Mở **Terminal** trên macOS và chạy đúng theo 1 trong 2 trường hợp sau (dùng đường dẫn **không dấu tiếng Việt**):
 
@@ -20,7 +20,7 @@ Mở **Terminal** trên macOS và chạy đúng theo 1 trong 2 trường hợp s
 # Thay ~/ar-furniture-placement bằng đường dẫn thư mục repo hiện có trên máy Mac nếu khác
 cd ~/ar-furniture-placement
 
-# Xóa các thay đổi tạm do Unity tự lưu ở lần build trước và kéo thẳng bản v5.2 mới nhất từ GitHub
+# Xóa các thay đổi tạm do Unity tự lưu ở lần build trước và kéo thẳng bản v5.4 mới nhất từ GitHub
 git fetch origin main
 git checkout -f main
 git reset --hard origin/main
@@ -40,14 +40,14 @@ cd ~/ar-furniture-placement
 
 ---
 
-## Bước 2: Kiểm tra xác thực đã có đúng mã nguồn v5.3 (BẮT BUỘC TRƯỚC KHI BUILD)
+## Bước 2: Kiểm tra xác thực đã có đúng mã nguồn v5.4 (BẮT BUỘC TRƯỚC KHI BUILD)
 
-Chạy đoạn lệnh sau trong thư mục gốc repository (`~/ar-furniture-placement`) để chắc chắn 100% máy Mac đã nhận đủ code v5.3 từ GitHub:
+Chạy đoạn lệnh sau trong thư mục gốc repository (`~/ar-furniture-placement`) để chắc chắn 100% máy Mac đã nhận đủ code v5.4 từ GitHub:
 
 ```bash
 cd ~/ar-furniture-placement
 
-echo "=== 1. Kiem tra commit moi nhat (phai la v5.3) ==="
+echo "=== 1. Kiem tra commit moi nhat (phai la v5.4) ==="
 git log -1 --oneline
 
 echo "=== 2. Kiem tra phien ban AR Foundation / ARKit / ARCore (phai la 6.7.1) ==="
@@ -56,7 +56,7 @@ grep -E "arfoundation|arkit|arcore" "6. Source code/unity_ar_furniture/Packages/
 echo "=== 3. Kiem tra co UNITY_XR_ARKIT_LOADER_ENABLED trong ProjectSettings ==="
 grep "UNITY_XR_ARKIT_LOADER_ENABLED" "6. Source code/unity_ar_furniture/ProjectSettings/ProjectSettings.asset"
 
-echo "=== 4. Kiem tra du cac tep moi cua ban v5.3 ==="
+echo "=== 4. Kiem tra du cac tep moi cua ban v5.4 ==="
 PROJ="6. Source code/unity_ar_furniture"
 echo "So tep C# (phai = 27):"
 find "$PROJ/Assets/Scripts/ARFurniture" -name "*.cs" | wc -l
@@ -69,17 +69,19 @@ ls -1 \
   "$PROJ/Assets/Scripts/ARFurniture/UI/ARFurnitureUITheme.cs" \
   "$PROJ/Assets/Scripts/ARFurniture/Rendering/WorldSpacePlacementGuides.cs" \
   "$PROJ/Assets/Scripts/ARFurniture/UI/RoomMinimapRenderer.cs" \
+  "$PROJ/Assets/Resources/UI/Icons/ic_eye.png" \
+  "$PROJ/Assets/Resources/UI/Icons/ic_copy.png" \
   "$PROJ/Assets/Resources/UI/SpatialGlassBlurMat.mat" \
   "$PROJ/Assets/Resources/UI/CollisionFresnelRimMat.mat"
 ```
 
 **Điều kiện đạt để đi tiếp Bước 3:**
-- `git log -1 --oneline` hiển thị commit **v5.3**.
+- `git log -1 --oneline` hiển thị commit **v5.4**.
 - `manifest.json` hiển thị `com.unity.xr.arfoundation`, `com.unity.xr.arkit`, `com.unity.xr.arcore` đều là **`6.7.1`**.
 - `ProjectSettings.asset` có dòng `iPhone: UNITY_XR_ARKIT_LOADER_ENABLED`.
-- Có đủ **27 tệp C#** và tất cả 10 tệp liệt kê ở mục 4 đều tồn tại (không báo `No such file or directory`).
+- Có đủ **27 tệp C#** và tất cả 12 tệp liệt kê ở mục 4 đều tồn tại (không báo `No such file or directory`).
 
-Nếu chưa đạt 3 điều kiện trên, **dừng lại và kiểm tra kết nối mạng / đường dẫn thư mục repo**, không build nhầm bản cũ.
+Nếu chưa đạt đủ các điều kiện trên, **dừng lại và kiểm tra kết nối mạng / đường dẫn thư mục repo**, không build nhầm bản cũ.
 
 ---
 
@@ -103,15 +105,15 @@ rm -rf "$IOS_OUT"
 # Neu truoc do Unity tung mo ban 6.0.8, xoa PackageCache AR cu de UPM nap dung 6.7.1
 rm -rf "$PROJ/Library/PackageCache/com.unity.xr.ar"*
 
-# Xuat thang Xcode Project (tu dong dung 8 Prefab, Scene ARFurnitureDemo, Sprite/Shader v5.2 va cau hinh ARKit/Metal)
+# Xuat thang Xcode Project (tu dong dung 8 Prefab, Scene ARFurnitureDemo, Sprite/Shader v5.4 va cau hinh ARKit/Metal)
 AR_IOS_XCODE_OUTPUT_DIR="$IOS_OUT" \
   "$UNITY_BIN" -batchmode -nographics -buildTarget iOS \
   -projectPath "$PROJ" \
   -executeMethod ARFurniture.Editor.ARFurnitureSceneBuilder.BuildIOSXcodeProjectBatch \
-  -quit -logFile /tmp/unity_ios_build_v52.log
+  -quit -logFile /tmp/unity_ios_build_v54.log
 
 echo "EXIT_CODE=$?"
-grep -E "XUAT XCODE|error CS|Shader error|Exception:" /tmp/unity_ios_build_v52.log | tail -n 30
+grep -E "XUAT XCODE|error CS|Shader error|Exception:" /tmp/unity_ios_build_v54.log | tail -n 30
 ```
 
 Khi thấy dòng `XUAT XCODE PROJECT THANH CONG` và `EXIT_CODE=0`, **bắt buộc kiểm tra nhanh 3 điều kiện sau trước khi mở Xcode** (để chắc chắn ARKit native plugin và shader camera đã được đóng gói đủ, không bị đen màn hình camera):
@@ -162,15 +164,16 @@ ls -d "$IOS_OUT/Unity-iPhone.xcodeproj"
 
 ---
 
-## Bước 5: Kiểm tra nhanh trên iPhone 14 để xác nhận đúng bản v5.2
+## Bước 5: Kiểm tra nhanh trên iPhone 14 để xác nhận đúng bản v5.4
 
-Sau khi mở ứng dụng trên iPhone 14 và cấp quyền Camera, kiểm tra nhanh 6 điểm sau:
-1. **Hướng hiển thị đúng 100% (không xoay ngang 90°):** Hình ảnh camera và mặt sàn khớp thẳng đứng theo chiều cầm máy dọc (`Portrait`, 60 FPS).
-2. **Trạng thái mới mở chưa thấy sàn:** Thanh trên hiện `Đang quét mặt sàn...`, giữa màn hình hiện thẻ kính `Di chuyển chậm điện thoại để quét sàn`, nút `+` ở đáy mờ và khóa bấm.
-3. **Giao diện thương mại kính mờ xanh than (Spatial Glass Pro):** Khi phát hiện xong sàn, thẻ dẫn hướng tự mờ đi, nút `+` sáng viền xanh lá, màn hình thoáng (>85%), góc trái là `AR Studio`, góc phải dưới là nút cố định `Phương án bố cục` và `Hoàn tác`.
-4. **Danh mục 3 nấc & bóng tiếp xúc:** Bấm thẻ tên đồ (`Sofa 3 chỗ`) mở dải cuộn ngang Peek 96 px -> bấm `Mở rộng` xem đủ 8 mẫu 3D studio; đồ đặt xuống có bóng tiếp xúc mềm và hiệu ứng nảy nhẹ + rung Haptics.
-5. **Chế độ Bảo vệ đồ án (`GVHD`):** Bấm nút `GVHD` ở góc trên phải (hoặc vuốt 3 ngón xuống) -> nút chuyển màu xanh dương `#0A84FF`, hiện thanh `A | B | C`, nút ghi Log CSV, thẻ `Hình học Camera & Tâm chiếu` (`K, P_t, O_c, z_c → px`) và vòng chia độ 15° trên sàn.
-6. **Thước đo AR & Phương án bố cục:** Chạm 2 điểm trên sàn trong `Thước đo AR` thấy dây đo 3D + 2 điểm neo tròn + thẻ `Smart-Fit` màu `#0A84FF`; trong `Phương án bố trí phòng` thấy ảnh chụp thật từ camera + nút chính `Tải lại` + nút phụ `Lưu đè` + nút xóa 2 nhịp (`Xóa?`).
+Sau khi mở ứng dụng trên iPhone 14 và cấp quyền Camera, kiểm tra nhanh 7 điểm sau:
+1. **Hướng hiển thị đúng 100% & quét sàn nhanh:** Hình ảnh camera và mặt sàn khớp thẳng đứng (`Portrait`, 60 FPS), mặt sàn hiển thị bằng lưới chấm bi mảnh; món khởi đầu là `Ghế đơn` gọn vừa khung hình, không tràn màn hình.
+2. **Thanh trên sạch hoàn toàn cho người dùng:** Chỉ gồm `AR Studio` và 4 nút có nhãn rõ ràng (`Xem phòng`, `Thước`, `Phòng S`, `Cài đặt`), không còn chữ `GVHD` hay bảng thông số kỹ thuật hiện mặc định.
+3. **Chế độ `Xem phòng`:** Đặt 1–2 món rồi bấm nút con mắt `Xem phòng` -> ẩn toàn bộ đồ xem trước, vòng ngắm và lưới sàn (thoáng ~96% màn hình), chỉ giữ 2 nút gọn `[ + Đặt tiếp | Danh sách (N) ]`; chạm trực tiếp vào một món bất kỳ sẽ tự thoát chế độ xem để chỉnh sửa ngay.
+4. **Thước đo AR kiểu Apple Measure:** Mở `Thước` -> ngắm vòng tròn tâm `( • )` vào mép tường rồi bấm nút tròn `+` (`Chấm điểm A`), thấy chấm nhỏ `1.8 cm`, lia sang điểm B thấy dây xem trước chạy theo kèm số đo trực tiếp rồi bấm `+` (`Chấm điểm B`) để chốt và xem thẻ gợi ý kích thước.
+5. **`Phòng S` chính xác & `Hoàn tác`:** Mở `Phòng S` -> ngắm vòng tâm bấm `+ Chấm góc sàn tại tâm`, bấm `Hoàn tác` để lùi từng góc/vùng cấm nếu chấm nhầm.
+6. **Chỉnh đồ, `Nhân bản`, `Bước xoay` & `Danh sách đồ`:** Chạm chọn món đã đặt -> thấy nút `Nhân bản` ở ngay trên thanh chỉnh; mở `Cài đặt` -> thấy chọn bước xoay `90° | 15° | 1°`, nút `Xóa hết đồ đã đặt` (2 nhịp xác nhận, giữ nguyên sàn), `Quét lại mặt sàn (Reset AR)` và công tắc ẩn `Chế độ Thực nghiệm`; mở `Phương án` -> chuyển tab `Danh sách đồ (N)` xem đầy đủ kích thước chốt `R × C × S` sau khi thu phóng.
+7. **Chế độ Thực nghiệm (khi cần đo Chương 4 / bảo vệ đồ án):** Vào `Cài đặt` bật `Chế độ Thực nghiệm` (hoặc vuốt 3 ngón xuống) -> hiện thanh `A | B | C`, nút ghi Log CSV, thẻ `Hình học Camera & Tâm chiếu` (`K, P_t, O_c, z_c → px`) và `Mốc 1.00m` trong Thước đo AR.
 
 ---
 

@@ -52,8 +52,8 @@ namespace ARFurniture.Measurement
 
         [Header("Hien thi thuoc do 3D")]
         [SerializeField] private LineRenderer rulerLine;
-        [SerializeField] private float lineWidth = 0.011f;
-        [SerializeField] private Color lineColor = new Color(0.08f, 0.88f, 0.56f, 1f);
+        [SerializeField] private float lineWidth = 0.0042f;
+        [SerializeField] private Color lineColor = new Color(0.12f, 0.92f, 0.60f, 1f);
 
         [Header("Cac moc do chuan (met) de danh gia sai so tren may that")]
         [SerializeField] private float[] groundtruthPresetsMeters = { 0.50f, 0.80f, 1.00f, 1.20f, 1.50f, 2.00f, 2.50f, 3.00f };
@@ -72,15 +72,25 @@ namespace ARFurniture.Measurement
         private GameObject m_MarkerA;
         private GameObject m_MarkerB;
         private bool m_VisualsVisible = true;
+        private bool m_HasLivePreview;
+        private Vector3 m_LivePreviewPoint;
+        private float m_LivePreviewSpanMeters;
 
         private const float MinTapIntervalSec = 0.22f;
         public const float MinValidSpanMeters = 0.05f;
+        public const float DotMarkerDiameterMeters = 0.018f;
 
         public bool HasMeasurement => m_HasPointA && m_HasPointB;
         public bool HasPointAOnly => m_HasPointA && !m_HasPointB;
+        public bool HasLivePreview => m_VisualsVisible && HasPointAOnly && m_HasLivePreview;
         public Vector3 PointA => m_PointA;
         public Vector3 PointB => m_PointB;
+        public Vector3 LivePreviewPoint => m_LivePreviewPoint;
+        public float LivePreviewSpanMeters => m_LivePreviewSpanMeters;
         public Vector3 MidpointWorld => 0.5f * (m_PointA + m_PointB);
+        public Vector3 ActiveMidpointWorld => HasMeasurement
+            ? MidpointWorld
+            : (HasLivePreview ? 0.5f * (m_PointA + m_LivePreviewPoint) : m_PointA);
         public float LastDistanceMeters { get; private set; }
         public float HorizontalSpanMeters => HasMeasurement
             ? Vector2.Distance(new Vector2(m_PointA.x, m_PointA.z), new Vector2(m_PointB.x, m_PointB.z))
@@ -126,6 +136,44 @@ namespace ARFurniture.Measurement
                 LastErrorCm = Mathf.Abs(LastDistanceMeters - SelectedGroundtruthMeters) * 100f;
         }
 
+        public bool TryPickScreenCenter()
+        {
+            return TryPickScreenPoint(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
+        }
+
+        /// <summary>
+        /// Cap nhat day do keo truc tiep theo thoi gian thuc tu Diem A den tam ngam giua man hinh (kieu Apple Measure).
+        /// </summary>
+        public void UpdateLivePreviewFromScreenCenter()
+        {
+            if (!m_VisualsVisible || !HasPointAOnly)
+            {
+                if (m_HasLivePreview)
+                {
+                    m_HasLivePreview = false;
+                    m_LivePreviewSpanMeters = 0f;
+                    UpdateVisuals();
+                }
+                return;
+            }
+
+            Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            if (TryGetWorldPoint(center, out Vector3 curPt, out _))
+            {
+                float dHoriz = Vector2.Distance(new Vector2(m_PointA.x, m_PointA.z), new Vector2(curPt.x, curPt.z));
+                float d3d = Vector3.Distance(m_PointA, curPt);
+                m_LivePreviewPoint = curPt;
+                m_LivePreviewSpanMeters = dHoriz > MinValidSpanMeters ? dHoriz : d3d;
+                m_HasLivePreview = d3d >= 0.02f;
+            }
+            else
+            {
+                m_HasLivePreview = false;
+                m_LivePreviewSpanMeters = 0f;
+            }
+            UpdateVisuals();
+        }
+
         public bool TryPickScreenPoint(Vector2 screenPos)
         {
             if (Time.realtimeSinceStartup - m_LastPickTime < MinTapIntervalSec)
@@ -143,6 +191,8 @@ namespace ARFurniture.Measurement
                 m_PointA = worldPt;
                 m_HasPointA = true;
                 m_HasPointB = false;
+                m_HasLivePreview = false;
+                m_LivePreviewSpanMeters = 0f;
                 LastDistanceMeters = 0f;
                 LastErrorCm = 0f;
                 UpdateVisuals();
@@ -156,6 +206,8 @@ namespace ARFurniture.Measurement
 
                 m_PointB = worldPt;
                 m_HasPointB = true;
+                m_HasLivePreview = false;
+                m_LivePreviewSpanMeters = 0f;
                 LastDistanceMeters = dist;
                 float gt = SelectedGroundtruthMeters;
                 LastErrorCm = Mathf.Abs(LastDistanceMeters - gt) * 100f;
@@ -171,10 +223,20 @@ namespace ARFurniture.Measurement
         {
             m_HasPointA = false;
             m_HasPointB = false;
+            m_HasLivePreview = false;
+            m_LivePreviewSpanMeters = 0f;
             LastDistanceMeters = 0f;
             LastErrorCm = 0f;
-            if (rulerLine != null) rulerLine.positionCount = 0;
-            if (m_BackLine != null) m_BackLine.positionCount = 0;
+            if (rulerLine != null)
+            {
+                rulerLine.positionCount = 0;
+                rulerLine.enabled = false;
+            }
+            if (m_BackLine != null)
+            {
+                m_BackLine.positionCount = 0;
+                m_BackLine.enabled = false;
+            }
             if (m_MarkerA != null) m_MarkerA.SetActive(false);
             if (m_MarkerB != null) m_MarkerB.SetActive(false);
         }
@@ -434,8 +496,8 @@ namespace ARFurniture.Measurement
                 bg.transform.SetParent(transform, false);
                 m_BackLine = bg.AddComponent<LineRenderer>();
                 m_BackLine.useWorldSpace = true;
-                m_BackLine.startWidth = lineWidth * 2.1f;
-                m_BackLine.endWidth = lineWidth * 2.1f;
+                m_BackLine.startWidth = lineWidth * 1.85f;
+                m_BackLine.endWidth = lineWidth * 1.85f;
                 m_BackLine.numCapVertices = 6;
                 m_BackLine.material = new Material(Shader.Find("Sprites/Default"));
                 Color darkBg = new Color(0.04f, 0.07f, 0.14f, 0.78f);
@@ -467,13 +529,12 @@ namespace ARFurniture.Measurement
 
         private GameObject CreateEndpointMarker(string markerName, Color accentColor)
         {
-            // Diem neo tron phang gon gang (5.6cm) bam sat san gom vien toi tang tuong phan + vong trang + cham xanh tam
+            // Dung 1 cham don nho gon (1.8cm) kieu Apple Measure kem vien toi manh 2mm de nhin ro ca tren gach trang
             GameObject root = new GameObject(markerName);
             root.transform.SetParent(transform, false);
 
-            CreateFloorDisc(root.transform, "OuterDark", 0.056f, 0.008f, new Color(0.05f, 0.08f, 0.16f, 0.88f));
-            CreateFloorDisc(root.transform, "WhiteRing", 0.042f, 0.010f, Color.white);
-            CreateFloorDisc(root.transform, "CoreDot",   0.022f, 0.012f, accentColor);
+            CreateFloorDisc(root.transform, "PinRim", DotMarkerDiameterMeters + 0.004f, 0.007f, new Color(0.05f, 0.08f, 0.16f, 0.85f));
+            CreateFloorDisc(root.transform, "PinDot", DotMarkerDiameterMeters,          0.009f, Color.white);
 
             root.SetActive(false);
             return root;
@@ -542,12 +603,21 @@ namespace ARFurniture.Measurement
                 if (showB) m_MarkerB.transform.position = m_PointB;
             }
             if (rulerLine == null) return;
-            if (m_VisualsVisible && m_HasPointA && m_HasPointB)
+
+            bool drawFinal = m_VisualsVisible && m_HasPointA && m_HasPointB;
+            bool drawLive = m_VisualsVisible && HasPointAOnly && m_HasLivePreview;
+
+            if (drawFinal || drawLive)
             {
-                Vector3 aBack = m_PointA + Vector3.up * 0.009f;
-                Vector3 bBack = m_PointB + Vector3.up * 0.009f;
-                Vector3 aCore = m_PointA + Vector3.up * 0.013f;
-                Vector3 bCore = m_PointB + Vector3.up * 0.013f;
+                Vector3 endPt = drawFinal ? m_PointB : m_LivePreviewPoint;
+                Vector3 aBack = m_PointA + Vector3.up * 0.006f;
+                Vector3 bBack = endPt + Vector3.up * 0.006f;
+                Vector3 aCore = m_PointA + Vector3.up * 0.008f;
+                Vector3 bCore = endPt + Vector3.up * 0.008f;
+
+                Color activeCol = drawFinal ? lineColor : new Color(1f, 1f, 1f, 0.92f);
+                rulerLine.startColor = activeCol;
+                rulerLine.endColor = activeCol;
 
                 if (m_BackLine != null)
                 {

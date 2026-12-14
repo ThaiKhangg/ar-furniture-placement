@@ -46,11 +46,15 @@ namespace ARFurniture.Tracking
         [SerializeField] private int depthMinClearCorners = 5;
         [SerializeField] private string roomJsonFileName = "room_model_s.json";
 
+        private enum RoomActionKind { Corner = 0, Obstacle = 1 }
+
         private readonly List<Vector3> m_RoomCorners3D = new List<Vector3>();
         private readonly List<Vector2> m_RoomPolygonXZ = new List<Vector2>();
+        private readonly List<GameObject> m_CornerMarkers = new List<GameObject>();
         private readonly List<PlacedItemOBB> m_StaticObstacles = new List<PlacedItemOBB>();
         private readonly List<SerializableRoomObstacle> m_SerializedObstacles = new List<SerializableRoomObstacle>();
         private readonly List<LineRenderer> m_ObstacleLines = new List<LineRenderer>();
+        private readonly List<RoomActionKind> m_ActionHistory = new List<RoomActionKind>();
 
         private readonly Vector3[] m_CornerBuffer = new Vector3[8];
         private readonly byte[] m_FloatBytes = new byte[4];
@@ -62,12 +66,14 @@ namespace ARFurniture.Tracking
         private GameObject m_PendingMarker;
         private int m_NextStaticId = -1000;
         private const float MinRoomTapIntervalSec = 0.20f;
+        public const float RoomDotDiameterMeters = 0.018f;
 
         public bool IsRoomClosed { get; private set; }
         public float MedianFloorY { get; private set; }
         public int RoomCornerCount => m_RoomCorners3D.Count;
         public int StaticObstacleCount => m_StaticObstacles.Count;
         public bool HasPendingSecondTap => m_HasPendingFirstCorner;
+        public bool CanUndo => m_HasPendingFirstCorner || m_StaticObstacles.Count > 0 || m_RoomCorners3D.Count > 0;
         public IReadOnlyList<Vector2> RoomPolygonXZ => IsRoomClosed ? m_RoomPolygonXZ : null;
         public IReadOnlyList<Vector2> RawRoomCornersXZ => m_RoomPolygonXZ;
         public Vector3 PendingFirstCorner => m_PendingFirstCorner;
@@ -92,6 +98,8 @@ namespace ARFurniture.Tracking
             }
             m_RoomCorners3D.Add(worldPos);
             m_RoomPolygonXZ.Add(new Vector2(worldPos.x, worldPos.z));
+            m_ActionHistory.Add(RoomActionKind.Corner);
+            SpawnCornerDotMarker(worldPos);
             MedianFloorY = ComputeMedianY(m_RoomCorners3D);
             UpdateRoomOutlineVisual();
         }
@@ -191,15 +199,85 @@ namespace ARFurniture.Tracking
             HidePendingMarker();
         }
 
+        /// <summary>
+        /// Hoan tac dung 1 buoc gan nhat trong Phong S (diem dang cho -> vung cam/lan di cuoi -> goc san cuoi).
+        /// </summary>
+        public bool UndoLastAction(out string feedbackMessage)
+        {
+            if (m_HasPendingFirstCorner)
+            {
+                CancelPendingTap();
+                feedbackMessage = "Đã hủy điểm đầu đang chờ";
+                return true;
+            }
+
+            RoomActionKind kind = RoomActionKind.Corner;
+            if (m_ActionHistory.Count > 0)
+            {
+                kind = m_ActionHistory[m_ActionHistory.Count - 1];
+                m_ActionHistory.RemoveAt(m_ActionHistory.Count - 1);
+            }
+            else if (m_StaticObstacles.Count > 0)
+            {
+                kind = RoomActionKind.Obstacle;
+            }
+            else if (m_RoomCorners3D.Count == 0)
+            {
+                feedbackMessage = "Chưa có thao tác nào để hoàn tác";
+                return false;
+            }
+
+            if (kind == RoomActionKind.Obstacle && m_StaticObstacles.Count > 0)
+            {
+                int lastObs = m_StaticObstacles.Count - 1;
+                bool wasWalkway = m_StaticObstacles[lastObs].IsWalkway;
+                m_StaticObstacles.RemoveAt(lastObs);
+                if (lastObs < m_SerializedObstacles.Count)
+                    m_SerializedObstacles.RemoveAt(lastObs);
+                if (lastObs < m_ObstacleLines.Count)
+                {
+                    if (m_ObstacleLines[lastObs] != null)
+                        DestroyObjectSafe(m_ObstacleLines[lastObs].gameObject);
+                    m_ObstacleLines.RemoveAt(lastObs);
+                }
+                if (Application.isPlaying) SaveToJson();
+                feedbackMessage = wasWalkway ? "Đã hoàn tác làn đi vừa vẽ" : "Đã hoàn tác vùng cấm vừa vẽ";
+                return true;
+            }
+
+            if (m_RoomCorners3D.Count > 0)
+            {
+                int lastCorner = m_RoomCorners3D.Count - 1;
+                m_RoomCorners3D.RemoveAt(lastCorner);
+                m_RoomPolygonXZ.RemoveAt(lastCorner);
+                if (lastCorner < m_CornerMarkers.Count)
+                {
+                    if (m_CornerMarkers[lastCorner] != null)
+                        DestroyObjectSafe(m_CornerMarkers[lastCorner]);
+                    m_CornerMarkers.RemoveAt(lastCorner);
+                }
+                IsRoomClosed = false;
+                MedianFloorY = ComputeMedianY(m_RoomCorners3D);
+                UpdateRoomOutlineVisual();
+                if (Application.isPlaying) SaveToJson();
+                feedbackMessage = $"Đã hoàn tác góc sàn (còn {m_RoomCorners3D.Count} góc)";
+                return true;
+            }
+
+            feedbackMessage = "Chưa có thao tác nào để hoàn tác";
+            return false;
+        }
+
         public void ClearAllRoomData()
         {
             ClearRoomPolygonOnly();
             m_StaticObstacles.Clear();
             m_SerializedObstacles.Clear();
+            m_ActionHistory.Clear();
             for (int i = 0; i < m_ObstacleLines.Count; i++)
             {
                 if (m_ObstacleLines[i] != null)
-                    Destroy(m_ObstacleLines[i].gameObject);
+                    DestroyObjectSafe(m_ObstacleLines[i].gameObject);
             }
             m_ObstacleLines.Clear();
             m_HasPendingFirstCorner = false;
@@ -215,8 +293,22 @@ namespace ARFurniture.Tracking
             IsRoomClosed = false;
             m_RoomCorners3D.Clear();
             m_RoomPolygonXZ.Clear();
+            for (int i = 0; i < m_CornerMarkers.Count; i++)
+            {
+                if (m_CornerMarkers[i] != null)
+                    DestroyObjectSafe(m_CornerMarkers[i]);
+            }
+            m_CornerMarkers.Clear();
+            m_ActionHistory.RemoveAll(k => k == RoomActionKind.Corner);
             if (m_RoomOutline != null)
                 m_RoomOutline.positionCount = 0;
+        }
+
+        private static void DestroyObjectSafe(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
         }
 
         private void RegisterStaticObstacle(Vector3 center, Vector3 halfExtents, float yawDeg, bool isWalkway)
@@ -254,6 +346,7 @@ namespace ARFurniture.Tracking
                 yawDeg = yawDeg,
                 isWalkway = isWalkway
             });
+            m_ActionHistory.Add(RoomActionKind.Obstacle);
 
             CreateObstacleVisual(obb, isWalkway);
         }
@@ -475,32 +568,57 @@ namespace ARFurniture.Tracking
             return s_PendingDiscMesh;
         }
 
+        private GameObject CreatePinDotObject(string objName, Vector3 worldPos, Color dotColor)
+        {
+            GameObject root = new GameObject(objName);
+            root.transform.SetParent(transform, false);
+            root.transform.position = worldPos;
+
+            CreatePinLayer(root.transform, "Rim", RoomDotDiameterMeters + 0.004f, 0.007f, new Color(0.05f, 0.08f, 0.16f, 0.85f));
+            CreatePinLayer(root.transform, "Dot", RoomDotDiameterMeters,          0.009f, dotColor);
+            return root;
+        }
+
+        private static void CreatePinLayer(Transform parent, string layerName, float diameter, float yOffset, Color col)
+        {
+            GameObject disc = new GameObject(layerName);
+            disc.transform.SetParent(parent, false);
+            disc.transform.localPosition = new Vector3(0f, yOffset, 0f);
+            disc.transform.localScale = new Vector3(diameter, 1f, diameter);
+            MeshFilter mf = disc.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetOrCreatePendingDiscMesh();
+            MeshRenderer mr = disc.AddComponent<MeshRenderer>();
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            Material m = new Material(sh);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+            else m.color = col;
+            if (m.HasProperty("_Cull")) m.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mr.sharedMaterial = m;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        private void SpawnCornerDotMarker(Vector3 worldPos)
+        {
+            if (!Application.isPlaying) return;
+            GameObject dot = CreatePinDotObject($"RoomCornerDot_{m_CornerMarkers.Count + 1}", worldPos, new Color(0.14f, 0.90f, 0.96f, 1f));
+            m_CornerMarkers.Add(dot);
+        }
+
         private void ShowPendingMarker(Vector3 worldPos, Color col)
         {
             if (!Application.isPlaying) return;
             if (m_PendingMarker == null)
-            {
-                // Dung luoi dia tron thuan (tranh CreatePrimitive Sphere gay canh bao strip SphereCollider tren iOS IL2CPP)
-                m_PendingMarker = new GameObject("RoomPendingCornerMarker");
-                m_PendingMarker.transform.SetParent(transform, false);
-                m_PendingMarker.transform.localScale = new Vector3(0.065f, 1f, 0.065f);
-                MeshFilter mf = m_PendingMarker.AddComponent<MeshFilter>();
-                mf.sharedMesh = GetOrCreatePendingDiscMesh();
-                MeshRenderer mr = m_PendingMarker.AddComponent<MeshRenderer>();
-                Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-                Material m = new Material(sh);
-                if (m.HasProperty("_Cull")) m.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
-                mr.sharedMaterial = m;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-            }
-            MeshRenderer r = m_PendingMarker.GetComponent<MeshRenderer>();
+                m_PendingMarker = CreatePinDotObject("RoomPendingCornerMarker", worldPos, col);
+
+            Transform dotTr = m_PendingMarker.transform.Find("Dot");
+            MeshRenderer r = dotTr != null ? dotTr.GetComponent<MeshRenderer>() : m_PendingMarker.GetComponent<MeshRenderer>();
             if (r != null && r.sharedMaterial != null)
             {
                 if (r.sharedMaterial.HasProperty("_BaseColor")) r.sharedMaterial.SetColor("_BaseColor", col);
                 else r.sharedMaterial.color = col;
             }
-            m_PendingMarker.transform.position = worldPos + Vector3.up * 0.014f;
+            m_PendingMarker.transform.position = worldPos;
             m_PendingMarker.SetActive(true);
         }
 

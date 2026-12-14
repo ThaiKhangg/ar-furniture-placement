@@ -21,6 +21,16 @@ namespace ARFurniture.Placement
         RotateYaw = 2
     }
 
+    public struct PlacedItemSummaryInfo
+    {
+        public int Index;
+        public string ItemId;
+        public string DisplayName;
+        public float ScaleRatio;
+        public Vector3 ScaledDimensionsMeters;
+        public bool IsSelected;
+    }
+
     /// <summary>
     /// Bo dieu khien chinh cua ung dung AR noi that (v4 - da nen tang Android ARCore + iOS ARKit):
     /// - Phan biet san thuc te (do cao thap nhat / ARKit Floor) va do vat thuc te qua 3 lop:
@@ -129,6 +139,8 @@ namespace ARFurniture.Placement
         private int m_LayoutStorageVersion;
         private bool m_HasSmoothedPreviewPos;
         private Vector3 m_SmoothedPreviewPos;
+        private bool m_IsViewRoomMode;
+        private bool m_PlaneVisualsBeforeViewMode = true;
         // Thong bao ngan gon cho thao tac Khop khe / Luu tai bo cuc
         private string m_TransientStatusMessage = "";
         private float m_TransientMessageUntilTime;
@@ -144,6 +156,7 @@ namespace ARFurniture.Placement
         public int PlacedCount => m_PlacedObjects.Count;
         public PlacementEvaluation LastEvaluation => m_LastEval;
         public bool HasPreviewTarget => m_HasValidPreviewTarget;
+        public bool IsViewRoomMode => m_IsViewRoomMode;
         public bool HasSelectedPlacedItem => m_SelectedPlacedObject != null;
         public string SelectedPlacedItemId => m_SelectedPlacedMeta != null ? m_SelectedPlacedMeta.itemId : null;
         public bool AngleSnapEnabled => m_AngleSnapEnabled;
@@ -319,10 +332,176 @@ namespace ARFurniture.Placement
         }
 
         /// <summary>
+        /// Che do Xem phong (View Mode): an sach mon xem truoc, khung OBB, vong san va tam an luoi cham bi
+        /// de nguoi dung di vong quanh ngam tong the can phong; cham truc tiep vao do van chon chinh duoc ngay.
+        /// </summary>
+        public void SetViewRoomMode(bool enabled)
+        {
+            if (m_IsViewRoomMode == enabled) return;
+            m_IsViewRoomMode = enabled;
+            if (enabled)
+            {
+                m_PlaneVisualsBeforeViewMode = ShowPlaneVisuals;
+                DeselectPlacedItem();
+                m_HasValidPreviewTarget = false;
+                m_HasSmoothedPreviewPos = false;
+                SetPreviewVisible(false);
+                if (dimensionGizmo != null) dimensionGizmo.Hide();
+                if (worldGuides != null) worldGuides.HideAll();
+                planeTracker?.SetPlaneVisualsVisible(false);
+            }
+            else
+            {
+                planeTracker?.SetPlaneVisualsVisible(m_PlaneVisualsBeforeViewMode);
+                m_HasSmoothedPreviewPos = false;
+                InvalidateSolverCache();
+            }
+        }
+
+        public void ToggleViewRoomMode() => SetViewRoomMode(!m_IsViewRoomMode);
+
+        /// <summary>
+        /// Cham diem Thuoc do AR ngay tai tam ngam ( • ) giua man hinh (chuan Apple Measure).
+        /// </summary>
+        public bool DropRulerPointAtScreenCenter()
+        {
+            if (arRuler == null) return false;
+            bool wasAOnly = arRuler.HasPointAOnly;
+            bool ok = arRuler.TryPickScreenCenter();
+            if (ok)
+            {
+                if (wasAOnly && arRuler.HasMeasurement)
+                    HapticFeedbackHelper.TriggerPlaceImpact();
+                else
+                    HapticFeedbackHelper.TriggerRotateTick();
+            }
+            else
+            {
+                ShowTransientMessage("Hướng vòng tâm vào mặt sàn hoặc tường đã quét rồi bấm lại", 2.5f);
+            }
+            return ok;
+        }
+
+        /// <summary>
+        /// Cham goc san / vung cam / lan di trong Phong S ngay tai tam ngam ( • ) giua man hinh.
+        /// </summary>
+        public bool DropRoomSetupPointAtScreenCenter()
+        {
+            if (roomModel == null || modeSwitcher == null) return false;
+            Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            if (!TryRaycastRealFloor(center, out Vector3 pt, out _))
+            {
+                ShowTransientMessage("Hướng vòng tâm xuống mặt sàn thực rồi bấm chấm", 2.5f);
+                return false;
+            }
+
+            switch (modeSwitcher.CurrentRoomStep)
+            {
+                case RoomSetupStep.RoomCorners:
+                    roomModel.AddRoomCorner(pt);
+                    break;
+                case RoomSetupStep.ForbiddenZone:
+                    roomModel.AddForbiddenZoneTap(pt);
+                    break;
+                case RoomSetupStep.WalkwayLane:
+                    roomModel.AddWalkwayTap(pt);
+                    break;
+            }
+            HapticFeedbackHelper.TriggerRotateTick();
+            return true;
+        }
+
+        /// <summary>
+        /// Nhan ban nhanh mon noi that dang chon (giu nguyen mau, goc xoay va ty le thu nho) de dat ke ben bang 1 cham.
+        /// </summary>
+        public bool DuplicateSelectedPlacedItem()
+        {
+            if (m_SelectedPlacedObject == null || m_SelectedPlacedMeta == null)
+                return false;
+
+            int idx = FindCatalogIndexById(m_SelectedPlacedMeta.itemId);
+            if (idx < 0) return false;
+
+            float yaw = m_SelectedPlacedObject.transform.eulerAngles.y;
+            float sc = ActiveScale;
+            string name = m_SelectedPlacedMeta.displayName;
+
+            if (m_IsViewRoomMode) SetViewRoomMode(false);
+            DeselectPlacedItem();
+            m_SelectedCatalogIndex = idx;
+            m_PreviewYawDeg = Mathf.Repeat(yaw, 360f);
+            m_PreviewScale = ClampScale(sc, MinScale);
+            m_HasSmoothedPreviewPos = false;
+            InvalidateSolverCache();
+            RebuildPreviewObject();
+            if (m_PreviewObject != null)
+                m_PreviewObject.transform.localScale = Vector3.one * m_PreviewScale;
+
+            HapticFeedbackHelper.TriggerRotateTick();
+            int pct = Mathf.RoundToInt(m_PreviewScale * 100f);
+            string scTag = pct >= 99 ? "1:1" : $"{pct}%";
+            ShowTransientMessage($"Đang nhân bản {name} ({scTag}) · Lia sang chỗ mới rồi Đặt đồ", 3.2f);
+            return true;
+        }
+
+        public void GetPlacedItemsSummary(List<PlacedItemSummaryInfo> outList)
+        {
+            if (outList == null) return;
+            outList.Clear();
+            for (int i = 0; i < m_PlacedObjects.Count; i++)
+            {
+                GameObject go = m_PlacedObjects[i];
+                if (go == null) continue;
+                FurnitureMetadata meta = go.GetComponent<FurnitureMetadata>();
+                float sc = ClampScale(go.transform.localScale.x, MinScale);
+                Vector3 dims = meta != null ? (meta.halfExtents * (2f * sc)) : Vector3.one * sc;
+                outList.Add(new PlacedItemSummaryInfo
+                {
+                    Index = i,
+                    ItemId = meta != null ? meta.itemId : go.name,
+                    DisplayName = meta != null && !string.IsNullOrEmpty(meta.displayName) ? meta.displayName : go.name,
+                    ScaleRatio = sc,
+                    ScaledDimensionsMeters = dims,
+                    IsSelected = go == m_SelectedPlacedObject
+                });
+            }
+        }
+
+        public bool SelectPlacedItemByIndex(int index)
+        {
+            if (index < 0 || index >= m_PlacedObjects.Count) return false;
+            GameObject go = m_PlacedObjects[index];
+            if (go == null) return false;
+            if (m_IsViewRoomMode) SetViewRoomMode(false);
+            SelectPlacedObject(go, new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
+            m_PendingDragSelected = false;
+            m_IsDraggingSelected = false;
+            return true;
+        }
+
+        public bool DeletePlacedItemByIndex(int index)
+        {
+            if (index < 0 || index >= m_PlacedObjects.Count) return false;
+            GameObject go = m_PlacedObjects[index];
+            if (go == m_SelectedPlacedObject)
+                DeselectPlacedItem();
+            if (go != null)
+            {
+                if (Application.isPlaying) Destroy(go);
+                else DestroyImmediate(go);
+            }
+            m_PlacedObjects.RemoveAt(index);
+            RebuildPlacedOBBList();
+            InvalidateSolverCache();
+            return true;
+        }
+
+        /// <summary>
         /// Dat lai phien AR (ARSession.Reset) va xoa cao do san cu de quet lai mat san sach se khi doi phong hoac bi troi toa do.
         /// </summary>
         public void ResetARSessionAndRescan()
         {
+            if (m_IsViewRoomMode) SetViewRoomMode(false);
             DeselectPlacedItem();
             ClearAllPlaced();
             arRuler?.ClearMeasurement();
@@ -384,8 +563,10 @@ namespace ARFurniture.Placement
 
             if (isRulerTool)
             {
+                if (m_IsViewRoomMode) SetViewRoomMode(false);
                 SetPreviewVisible(false);
                 if (dimensionGizmo != null) dimensionGizmo.Hide();
+                arRuler?.UpdateLivePreviewFromScreenCenter();
                 if (!BlockWorldInput)
                     HandleRulerInput();
                 return;
@@ -393,6 +574,7 @@ namespace ARFurniture.Placement
 
             if (isRoomTool)
             {
+                if (m_IsViewRoomMode) SetViewRoomMode(false);
                 SetPreviewVisible(false);
                 if (dimensionGizmo != null) dimensionGizmo.Hide();
                 if (!BlockWorldInput)
@@ -402,6 +584,15 @@ namespace ARFurniture.Placement
 
             if (!BlockWorldInput)
                 HandlePlacementTouchInput();
+
+            if (m_IsViewRoomMode)
+            {
+                m_HasValidPreviewTarget = false;
+                SetPreviewVisible(false);
+                if (dimensionGizmo != null) dimensionGizmo.Hide();
+                if (worldGuides != null) worldGuides.HideAll();
+                return;
+            }
 
             if (m_SelectedPlacedObject != null)
             {
@@ -432,6 +623,7 @@ namespace ARFurniture.Placement
         {
             int count = GetCatalogCount();
             if (count == 0) return;
+            if (m_IsViewRoomMode) SetViewRoomMode(false);
             DeselectPlacedItem();
             m_SelectedCatalogIndex = Mathf.Clamp(index, 0, count - 1);
             m_PreviewScale = DefaultScale;
@@ -1181,8 +1373,8 @@ namespace ARFurniture.Placement
 
         private void HandlePlacementTouchInput()
         {
-            // Cu chi 2 ngon: tu dong tach y dinh giua Chum/Tach chinh co [1/3..1:1] va Xoay quanh truc Y
-            if (Input.touchCount == 2)
+            // Cu chi 2 ngon: tu dong tach y dinh giua Chum/Tach chinh co [1/3..1:1] va Xoay quanh truc Y (khong chay trong che do Xem phong)
+            if (!m_IsViewRoomMode && Input.touchCount == 2)
             {
                 Touch t0 = Input.GetTouch(0);
                 Touch t1 = Input.GetTouch(1);
@@ -1323,6 +1515,7 @@ namespace ARFurniture.Placement
 
         private void SelectPlacedObject(GameObject hitRoot, Vector2 screenPos)
         {
+            if (m_IsViewRoomMode) SetViewRoomMode(false);
             m_SelectedPlacedObject = hitRoot;
             m_SelectedPlacedMeta = hitRoot.GetComponent<FurnitureMetadata>();
             m_LastValidSelectedPos = hitRoot.transform.position;

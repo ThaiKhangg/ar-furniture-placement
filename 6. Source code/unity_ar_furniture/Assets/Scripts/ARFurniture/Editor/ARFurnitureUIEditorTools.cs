@@ -416,7 +416,7 @@ namespace ARFurniture.Editor
             hud.InitializeForEditorPreview(cam, defenseMode: false, catalogState: ARFurnitureHUD.CatalogSheetState.Closed);
             CaptureCameraToPng(cam, rt, Path.Combine(outDir, "06_room_setup_minimap.png"));
 
-            // 7. AR Ruler + Duong do 3D + 2 diem neo tron tren san (hien ro phia tren the Smart-Fit)
+            // 7. AR Ruler + Duong do 3D manh 4mm + 2 cham diem 1.8cm (hien ro phia tren the Smart-Fit)
             switcher.SetTool(InteractionTool.ARRuler);
             Vector3 origSofaPos = sofaInst.transform.position;
             Vector3 origTablePos = tableInst.transform.position;
@@ -434,20 +434,38 @@ namespace ARFurniture.Editor
             ruler.RefreshVisuals();
             hud.InitializeForEditorPreview(cam, defenseMode: false, catalogState: ARFurnitureHUD.CatalogSheetState.Closed);
             CaptureCameraToPng(cam, rt, Path.Combine(outDir, "07_ar_ruler_fit.png"));
+
+            // 7b. AR Ruler Apple Measure Aiming (da cham A, day xem truoc live keo ra tam ngam + nut tron +)
+            SetPrivateField(ruler, "m_HasPointA", true);
+            SetPrivateField(ruler, "m_HasPointB", false);
+            SetPrivateField(ruler, "m_PointA", new Vector3(-0.88f, 0f, 0.15f));
+            SetPrivateField(ruler, "m_HasLivePreview", true);
+            SetPrivateField(ruler, "m_LivePreviewPoint", new Vector3(0.0f, 0f, 0.15f));
+            SetPrivateField(ruler, "m_LivePreviewSpanMeters", 0.88f);
+            ruler.RefreshVisuals();
+            hud.InitializeForEditorPreview(cam, defenseMode: false, catalogState: ARFurnitureHUD.CatalogSheetState.Closed);
+            CaptureCameraToPng(cam, rt, Path.Combine(outDir, "07b_ar_ruler_aim.png"));
+
             ruler.ClearMeasurement();
             sofaInst.transform.position = origSofaPos;
             tableInst.transform.position = origTablePos;
             cam.transform.position = defaultCamPos;
             cam.transform.rotation = defaultCamRot;
 
-            // 8. Saved Layout Sheet (Tai lai = nut chinh duy nhat, Luu de = nut phu, nut thung rac xoa slot)
+            // 8. Saved Layout Sheet (Tab 0: Phuong an luu)
             switcher.SetTool(InteractionTool.FurniturePlacement);
             switcher.SetMode(ExperimentMode.ProposedC);
             SetPrivateField(ctrl, "m_LastEval", validEval);
-            hud.InitializeForEditorPreview(cam, defenseMode: false, showLayout: true);
+            hud.InitializeForEditorPreview(cam, defenseMode: false, showLayout: true, layoutSheetTab: 0);
             CaptureCameraToPng(cam, rt, Path.Combine(outDir, "08_layout_snapshots.png"));
 
-            // 9. AR Onboarding Pill (camera moi mo chua quet xong san: the kinh dan huong quet san tu dong)
+            // 8b. Placed Items Summary Sheet (Tab 1: Danh sach do & kich thuoc chot mua do)
+            sofaInst.transform.localScale = Vector3.one * 0.85f;
+            hud.InitializeForEditorPreview(cam, defenseMode: false, showLayout: true, layoutSheetTab: 1);
+            CaptureCameraToPng(cam, rt, Path.Combine(outDir, "08b_placed_items_summary.png"));
+            sofaInst.transform.localScale = Vector3.one;
+
+            // 9. AR Onboarding Pill (camera moi mo chua quet xong san)
             sofaInst.SetActive(false);
             tableInst.SetActive(false);
             guides.HideAll();
@@ -456,13 +474,29 @@ namespace ARFurniture.Editor
             hud.InitializeForEditorPreview(cam, defenseMode: false, catalogState: ARFurnitureHUD.CatalogSheetState.Closed, showOnboarding: true);
             CaptureCameraToPng(cam, rt, Path.Combine(outDir, "09_ar_onboarding_scan.png"));
 
-            // 10. Settings Popover (khong bi The Tam chieu lo chu phia sau + co nut Quet lai mat san Reset AR)
+            // 10. Settings Popover (nguoi dung thuong: 90/15/1, Xoa het do, Quet lai san, Thuc nghiem TAT gon)
             sofaInst.SetActive(true);
             tableInst.SetActive(true);
             SetPrivateField(ctrl, "m_HasValidPreviewTarget", true);
             SetPrivateField(ctrl, "m_PlacedObjects", new List<GameObject> { sofaInst, tableInst });
-            hud.InitializeForEditorPreview(cam, defenseMode: true, showPopover: true, showCamGeo: true);
+            hud.InitializeForEditorPreview(cam, defenseMode: false, showPopover: true, showCamGeo: false);
             CaptureCameraToPng(cam, rt, Path.Combine(outDir, "10_settings_popover.png"));
+
+            // 11. View Room Mode (~96% man hinh thoang de ngam tong the phong)
+            SetPrivateField(ctrl, "m_PreviewObject", null);
+            ctrl.SetViewRoomMode(true);
+            hud.InitializeForEditorPreview(cam, defenseMode: false, catalogState: ARFurnitureHUD.CatalogSheetState.Closed);
+            CaptureCameraToPng(cam, rt, Path.Combine(outDir, "11_view_room_mode.png"));
+            ctrl.SetViewRoomMode(false);
+            SetPrivateField(ctrl, "m_PreviewObject", sofaInst);
+
+            // 12. Selected Placed Item Bar (hien nut Nhan ban + goi y thao tac phia tren thanh ngu canh)
+            SetPrivateField(ctrl, "m_SelectedPlacedObject", sofaInst);
+            SetPrivateField(ctrl, "m_SelectedPlacedMeta", sofaMeta);
+            hud.InitializeForEditorPreview(cam, defenseMode: false, catalogState: ARFurnitureHUD.CatalogSheetState.Closed);
+            CaptureCameraToPng(cam, rt, Path.Combine(outDir, "12_selected_duplicate_bar.png"));
+            SetPrivateField(ctrl, "m_SelectedPlacedObject", null);
+            SetPrivateField(ctrl, "m_SelectedPlacedMeta", null);
 
             // Xoa slot tam khoi persistentDataPath de khong de lai du lieu gia
             RoomLayoutStorage.DeleteSlot(1);
@@ -475,7 +509,7 @@ namespace ARFurniture.Editor
             if (!string.IsNullOrEmpty(prevScene) && File.Exists(prevScene))
                 EditorSceneManager.OpenScene(prevScene, OpenSceneMode.Single);
 
-            Debug.Log($"[ARFurnitureUIEditorTools] Da chup xong 10 anh Spatial Glass Pro v5.3 tai {outDir}");
+            Debug.Log($"[ARFurnitureUIEditorTools] Da chup xong 13 anh Spatial Glass Pro v5.4 tai {outDir}");
         }
 
         private static void BuildMockLivingRoomBackdrop()

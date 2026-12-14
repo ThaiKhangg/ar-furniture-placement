@@ -46,13 +46,17 @@ namespace ARFurniture.UI
         private readonly List<Vector3> m_CatalogDimsScratch = new List<Vector3>();
 
         private bool m_DefenseMode;
-        private bool m_FineRotateMode;
+        private float m_RotateStepDeg = 15f;
         private bool m_ManualTransformOpen;
         private CatalogSheetState m_CatalogState = CatalogSheetState.Closed;
         private bool m_ShowLayoutSheet;
+        private int m_LayoutSheetTab; // 0 = Phuong an luu, 1 = Danh sach do & kich thuoc chot
         private bool m_ShowSettingsPopover;
         private bool m_ShowCameraDebugCard;
         private CatalogFilterTab m_ActiveFilter = CatalogFilterTab.All;
+        private bool m_PendingClearAllPlaced;
+        private float m_PendingClearAllExpiresAt = -10f;
+        private readonly List<PlacedItemSummaryInfo> m_PlacedSummaryScratch = new List<PlacedItemSummaryInfo>();
 
         // Animation thanh tinh chinh ngu canh (200ms)
         private float m_TransformAnimT;
@@ -83,16 +87,18 @@ namespace ARFurniture.UI
         private Text m_RecBtnLabel;
         private RectTransform m_RecBtnRect;
         private HorizontalLayoutGroup m_RecBtnLayout;
-        private Image m_DefenseBtnBg;
-        private Text m_DefenseBtnLabel;
-        private Image m_DefenseBtnIcon;
+        private Image m_ViewModeBtnBg;
+        private Image m_ViewModeBtnIcon;
         private Image m_SlidersBtnBg;
         private Image m_SlidersBtnIcon;
+        private GameObject m_ViewModeBarObj;
+        private Text m_ViewModeListTxt;
         private GameObject m_RulerGtBtnObj;
         private Text m_RulerGtLabel;
         private Image m_RulerGridBg;
         private Text m_RoomTopTitle;
         private Image m_RoomGridBg;
+        private GameObject m_RoomGeoBtnObj;
         private Image m_RoomGeoBg;
 
         // Dynamic Status & Top Alerts Stack
@@ -119,14 +125,20 @@ namespace ARFurniture.UI
 
         // Settings Popover
         private GameObject m_PopoverRoot;
+        private RectTransform m_PopoverCardRect;
         private ARFurnitureUITheme.SwitchRowRefs m_SwDefense;
         private ARFurnitureUITheme.SwitchRowRefs m_SwPlanes;
         private ARFurnitureUITheme.SwitchRowRefs m_SwDim3D;
         private ARFurnitureUITheme.SwitchRowRefs m_SwCamGeo;
+        private GameObject m_SwCamGeoRowObj;
+        private Image m_Rot90Bg;
+        private Text m_Rot90Txt;
         private Image m_Rot15Bg;
         private Text m_Rot15Txt;
         private Image m_Rot1Bg;
         private Text m_Rot1Txt;
+        private Text m_ClearAllPlacedTxt;
+        private Image m_ClearAllPlacedIc;
         private Text m_PopoverTelemetryTxt;
 
         // Placement Bottom Dock + Contextual Floating Bar (200ms) + Peek Strip (96px)
@@ -170,6 +182,10 @@ namespace ARFurniture.UI
         // AR Ruler UI
         private GameObject m_RulerCrosshairObj;
         private GameObject m_RulerDockRoot;
+        private GameObject m_RulerAimBarObj;
+        private GameObject m_RulerCancelABtnObj;
+        private Text m_RulerDropCaptionTxt;
+        private GameObject m_RulerActionRowObj;
         private GameObject m_RulerFitCardObj;
         private Text m_RulerHeroMeasureTxt;
         private Text m_RulerSubMeasureTxt;
@@ -192,6 +208,9 @@ namespace ARFurniture.UI
 
         // Room Setup UI
         private GameObject m_RoomDockRoot;
+        private Text m_RoomDropBtnTxt;
+        private Image m_RoomUndoBg;
+        private Text m_RoomUndoTxt;
         private Image[] m_RoomStepBgs = new Image[3];
         private Text[] m_RoomStepLabels = new Text[3];
 
@@ -204,8 +223,19 @@ namespace ARFurniture.UI
         private readonly List<CatalogCardRefs> m_CatalogCards = new List<CatalogCardRefs>();
         private int m_BuiltCatalogCount = -1;
 
-        // Layout Save/Load Sheet with real camera snapshot thumbnails
+        // Layout Save/Load + Placed Items Summary Sheet (2 tabs)
         private GameObject m_LayoutSheetRoot;
+        private Text m_LayoutSheetTitleTxt;
+        private Text m_LayoutSheetSubTxt;
+        private Image m_LayoutTab0Bg;
+        private Text m_LayoutTab0Txt;
+        private Image m_LayoutTab1Bg;
+        private Text m_LayoutTab1Txt;
+        private GameObject m_LayoutSlotsPaneObj;
+        private GameObject m_PlacedSummaryPaneObj;
+        private RectTransform m_PlacedSummaryContent;
+        private GameObject m_PlacedSummaryEmptyObj;
+        private string m_LastPlacedSummaryHash = "";
         private LayoutSlotVisualRefs m_Slot1Refs;
         private LayoutSlotVisualRefs m_Slot2Refs;
         private Texture2D m_Slot1ThumbTex;
@@ -363,6 +393,7 @@ namespace ARFurniture.UI
             bool showCamGeo = false,
             bool manualTransformOpen = false,
             bool showOnboarding = false,
+            int layoutSheetTab = 0,
             float safeTopFrac = 0.055f,
             float safeBottomFrac = 0.036f,
             bool suppressEditorTrackingWarn = true)
@@ -390,10 +421,12 @@ namespace ARFurniture.UI
             m_DefenseMode = defenseMode;
             m_CatalogState = catalogState;
             m_ShowLayoutSheet = showLayout;
+            m_LayoutSheetTab = layoutSheetTab;
             m_ShowSettingsPopover = showPopover;
             m_ShowCameraDebugCard = showCamGeo;
             m_ManualTransformOpen = manualTransformOpen;
             m_LoadedLayoutVersion = -1;
+            m_LastPlacedSummaryHash = "";
 
             UpdateSafeAreaIfNeeded(force: true);
             RefreshAllUI();
@@ -410,9 +443,7 @@ namespace ARFurniture.UI
         {
             if (m_BrandBadgeObj != null && m_BrandBadgeObj.activeInHierarchy)
                 LayoutRebuilder.ForceRebuildLayoutImmediate(m_BrandBadgeObj.GetComponent<RectTransform>());
-            if (m_DefenseBtnBg != null && m_DefenseBtnBg.gameObject.activeInHierarchy)
-                LayoutRebuilder.ForceRebuildLayoutImmediate(m_DefenseBtnBg.rectTransform);
-            if (m_StatusPillRect != null)
+            if (m_StatusPillRect != null && m_StatusPillRect.gameObject.activeInHierarchy)
                 LayoutRebuilder.ForceRebuildLayoutImmediate(m_StatusPillRect);
             if (m_RulerFitCardObj != null && m_RulerFitCardObj.activeInHierarchy)
                 LayoutRebuilder.ForceRebuildLayoutImmediate(m_RulerFitCardObj.GetComponent<RectTransform>());
@@ -422,6 +453,10 @@ namespace ARFurniture.UI
                 LayoutRebuilder.ForceRebuildLayoutImmediate(m_RoomDockRoot.GetComponent<RectTransform>());
             if (m_LayoutSheetRoot != null && m_LayoutSheetRoot.activeInHierarchy)
                 LayoutRebuilder.ForceRebuildLayoutImmediate(m_LayoutSheetRoot.GetComponent<RectTransform>());
+            if (m_PopoverCardRect != null && m_PopoverCardRect.gameObject.activeInHierarchy)
+                LayoutRebuilder.ForceRebuildLayoutImmediate(m_PopoverCardRect);
+            if (m_PlacedSummaryContent != null && m_PlacedSummaryContent.gameObject.activeInHierarchy)
+                LayoutRebuilder.ForceRebuildLayoutImmediate(m_PlacedSummaryContent);
             if (m_SafeRoot != null)
                 LayoutRebuilder.ForceRebuildLayoutImmediate(m_SafeRoot);
             if (m_Canvas != null)
@@ -447,14 +482,14 @@ namespace ARFurniture.UI
                         m_ThreeFingerConsumed = true;
                         SetDefenseMode(true);
                         HapticFeedbackHelper.TriggerWallSnap();
-                        placementController?.ShowStatusNotice("Đã bật Chế độ Bảo vệ GVHD (A/B/C · Tâm chiếu · FPS)", 2.8f);
+                        placementController?.ShowStatusNotice("Đã bật Chế độ Thực nghiệm (A/B/C · Tâm chiếu · FPS)", 2.8f);
                     }
                     else if (dy > 55f)
                     {
                         m_ThreeFingerConsumed = true;
                         SetDefenseMode(false);
                         HapticFeedbackHelper.TriggerRotateTick();
-                        placementController?.ShowStatusNotice("Đã chuyển về giao diện Trải nghiệm gọn gàng", 2.5f);
+                        placementController?.ShowStatusNotice("Đã tắt Chế độ Thực nghiệm", 2.5f);
                     }
                 }
             }
@@ -516,6 +551,7 @@ namespace ARFurniture.UI
             BuildTopArea(m_SafeRoot);
             BuildRoomMinimapOverlay(m_SafeRoot);
             BuildPlacementBottomDock(m_SafeRoot);
+            BuildViewModeOverlay(m_SafeRoot);
             BuildRulerBottomDock(m_SafeRoot);
             BuildRoomSetupBottomDock(m_SafeRoot);
             BuildSettingsPopover(m_SafeRoot);
@@ -707,7 +743,7 @@ namespace ARFurniture.UI
             Image ch = m_Theme.CreateSimpleImage("MeasureCrosshair", parent, m_Theme.MeasureCrosshair, Color.white, true, false);
             ch.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
             ch.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            ch.rectTransform.sizeDelta = new Vector2(54f, 54f);
+            ch.rectTransform.sizeDelta = new Vector2(44f, 44f);
             ch.rectTransform.anchoredPosition = Vector2.zero;
             m_RulerCrosshairObj = ch.gameObject;
             m_RulerCrosshairObj.SetActive(false);
@@ -900,7 +936,7 @@ namespace ARFurniture.UI
                     ARFurnitureUITheme.CapsulePpu(30f));
             }
 
-            // 2. Phai: Cum nut cong cu co nhan tieng Viet de hieu ngay + nut gat "GVHD"
+            // 2. Phai: 4 nut chinh de hieu ngay (Xem phong | Thuoc | Phong S | Cai dat) - an han GVHD vao trong Cai dat
             RectTransform rightGroup = ARFurnitureUITheme.CreateRect("TopRightTools", row);
             rightGroup.anchorMin = new Vector2(1f, 1f);
             rightGroup.anchorMax = new Vector2(1f, 1f);
@@ -910,11 +946,21 @@ namespace ARFurniture.UI
 
             HorizontalLayoutGroup rhlg = rightGroup.gameObject.AddComponent<HorizontalLayoutGroup>();
             rhlg.childAlignment = TextAnchor.UpperRight;
-            rhlg.spacing = 4f;
+            rhlg.spacing = 6f;
             rhlg.childControlWidth = false;
             rhlg.childControlHeight = false;
 
-            m_Theme.CreateLabeledCircleButton("BtnRuler", rightGroup, "ic_ruler", "Thước", 35f, 36f, () =>
+            m_Theme.CreateLabeledCircleButton("BtnViewRoom", rightGroup, "ic_eye", "Xem phòng", 35f, 48f, () =>
+            {
+                NotifyHudClick();
+                m_CatalogState = CatalogSheetState.Closed;
+                m_ShowLayoutSheet = false;
+                m_ShowSettingsPopover = false;
+                placementController?.ToggleViewRoomMode();
+                HapticFeedbackHelper.TriggerRotateTick();
+            }, out m_ViewModeBtnBg, out m_ViewModeBtnIcon, out _);
+
+            m_Theme.CreateLabeledCircleButton("BtnRuler", rightGroup, "ic_ruler", "Thước", 35f, 38f, () =>
             {
                 NotifyHudClick();
                 m_CatalogState = CatalogSheetState.Closed;
@@ -924,7 +970,7 @@ namespace ARFurniture.UI
                 modeSwitcher?.ToggleRulerTool();
             }, out _, out _, out _);
 
-            m_Theme.CreateLabeledCircleButton("BtnRoomS", rightGroup, "ic_room", "Phòng S", 35f, 40f, () =>
+            m_Theme.CreateLabeledCircleButton("BtnRoomS", rightGroup, "ic_room", "Phòng S", 35f, 42f, () =>
             {
                 NotifyHudClick();
                 m_CatalogState = CatalogSheetState.Closed;
@@ -934,7 +980,7 @@ namespace ARFurniture.UI
                 modeSwitcher?.ToggleRoomSetupTool();
             }, out _, out _, out _);
 
-            // Nut ghi Log (chi hien trong Che do Bao ve GVHD hoac khi dang ghi log)
+            // Nut ghi Log (chi hien khi bat Che do Thuc nghiem trong Cai dat hoac khi dang ghi log)
             Button recBtn = m_Theme.CreatePillButton(
                 "BtnRecord",
                 rightGroup,
@@ -956,25 +1002,7 @@ namespace ARFurniture.UI
             m_RecBtnLabel.gameObject.SetActive(false);
             m_RecBtnObj = recBtn.gameObject;
 
-            // Nut gat nhanh Che do Bao ve Do an ("GVHD" - bo ban nguyet chuan 35pt)
-            Button defBtn = m_Theme.CreatePillButton("BtnDefenseMode", rightGroup, "GVHD", "ic_camera", 10, Color.white, ARFurnitureUITheme.InkPrimary, () =>
-            {
-                NotifyHudClick();
-                SetDefenseMode(!m_DefenseMode);
-                HapticFeedbackHelper.TriggerRotateTick();
-            }, out m_DefenseBtnBg, out m_DefenseBtnLabel, out m_DefenseBtnIcon, true, ARFurnitureUITheme.CapsulePpu(35f));
-            RectTransform defRt = defBtn.GetComponent<RectTransform>();
-            defRt.sizeDelta = new Vector2(64f, 35f);
-            HorizontalLayoutGroup dhlg = defBtn.GetComponent<HorizontalLayoutGroup>();
-            if (dhlg != null) { dhlg.padding = new RectOffset(9, 10, 0, 0); dhlg.spacing = 4f; }
-            if (m_DefenseBtnIcon != null)
-            {
-                m_DefenseBtnIcon.rectTransform.sizeDelta = new Vector2(12f, 12f);
-                LayoutElement dle = m_DefenseBtnIcon.GetComponent<LayoutElement>();
-                if (dle != null) { dle.minWidth = 12f; dle.preferredWidth = 12f; dle.preferredHeight = 12f; }
-            }
-
-            m_Theme.CreateLabeledCircleButton("BtnSliders", rightGroup, "ic_sliders", "Cài đặt", 35f, 38f, () =>
+            m_Theme.CreateLabeledCircleButton("BtnSliders", rightGroup, "ic_sliders", "Cài đặt", 35f, 40f, () =>
             {
                 NotifyHudClick();
                 m_ShowSettingsPopover = !m_ShowSettingsPopover;
@@ -982,6 +1010,7 @@ namespace ARFurniture.UI
                 {
                     m_CatalogState = CatalogSheetState.Closed;
                     m_ShowLayoutSheet = false;
+                    m_PendingClearAllPlaced = false;
                 }
             }, out m_SlidersBtnBg, out m_SlidersBtnIcon, out _);
         }
@@ -1075,11 +1104,12 @@ namespace ARFurniture.UI
             rhlg.childControlWidth = false;
             rhlg.childControlHeight = false;
 
-            m_Theme.CreateLabeledCircleButton("BtnGeo", rightG, "ic_camera", "Camera", 36f, 40f, () =>
+            Button geoBtn = m_Theme.CreateLabeledCircleButton("BtnGeo", rightG, "ic_camera", "Camera", 36f, 40f, () =>
             {
                 NotifyHudClick();
                 m_ShowCameraDebugCard = !m_ShowCameraDebugCard;
             }, out m_RoomGeoBg, out _, out _);
+            m_RoomGeoBtnObj = geoBtn.transform.parent.gameObject;
 
             m_Theme.CreateLabeledCircleButton("BtnGrid", rightG, "ic_grid", "Lưới sàn", 36f, 42f, () =>
             {
@@ -1187,10 +1217,11 @@ namespace ARFurniture.UI
             });
 
             Image card = m_Theme.CreateSlicedImage("PopoverCard", root, m_Theme.RectSolid, new Color(0.055f, 0.086f, 0.155f, 0.94f), 2.4f, true);
+            m_PopoverCardRect = card.rectTransform;
             card.rectTransform.anchorMin = new Vector2(1f, 1f);
             card.rectTransform.anchorMax = new Vector2(1f, 1f);
             card.rectTransform.pivot = new Vector2(1f, 1f);
-            card.rectTransform.sizeDelta = new Vector2(276f, 366f);
+            card.rectTransform.sizeDelta = new Vector2(292f, 368f);
             card.rectTransform.anchoredPosition = new Vector2(-14f, -60f);
             Image cardBorder = m_Theme.CreateSlicedImage("Border", card.rectTransform, m_Theme.RectBorder, new Color(1f, 1f, 1f, 0.18f), 2.4f, false);
             ARFurnitureUITheme.StretchFill(cardBorder.rectTransform);
@@ -1205,16 +1236,15 @@ namespace ARFurniture.UI
             vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
 
-            Text head = m_Theme.CreateLabel("Head", card.rectTransform, "Hiển thị & Bảo vệ đồ án", 13, m_Theme.FontBold, ARFurnitureUITheme.InkSecondary);
+            ContentSizeFitter pcsf = card.gameObject.AddComponent<ContentSizeFitter>();
+            pcsf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            pcsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            Text head = m_Theme.CreateLabel("Head", card.rectTransform, "Cài đặt hiển thị", 13, m_Theme.FontBold, ARFurnitureUITheme.InkSecondary);
             LayoutElement hle = head.gameObject.AddComponent<LayoutElement>();
             hle.minHeight = 22f;
             hle.preferredHeight = 22f;
 
-            m_SwDefense = m_Theme.CreateSwitchRow(card.rectTransform, "ic_camera", "Chế độ Bảo vệ GVHD", () =>
-            {
-                NotifyHudClick();
-                SetDefenseMode(!m_DefenseMode);
-            });
             m_SwPlanes = m_Theme.CreateSwitchRow(card.rectTransform, "ic_grid", "Lưới mặt phẳng AR", () =>
             {
                 NotifyHudClick();
@@ -1224,11 +1254,6 @@ namespace ARFurniture.UI
             {
                 NotifyHudClick();
                 placementController?.ToggleDimensionGizmo();
-            });
-            m_SwCamGeo = m_Theme.CreateSwitchRow(card.rectTransform, "ic_sliders", "Thẻ Tâm chiếu (K, P_t)", () =>
-            {
-                NotifyHudClick();
-                m_ShowCameraDebugCard = !m_ShowCameraDebugCard;
             });
 
             RectTransform rotRow = ARFurnitureUITheme.CreateRect("RotStepRow", card.rectTransform);
@@ -1240,18 +1265,18 @@ namespace ARFurniture.UI
             rotIc.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             rotIc.rectTransform.sizeDelta = new Vector2(18f, 18f);
             rotIc.rectTransform.anchoredPosition = new Vector2(14f, 0f);
-            Text rotLbl = m_Theme.CreateLabel("Lbl", rotRow, "Bước xoay góc", 13, m_Theme.FontMedium, ARFurnitureUITheme.InkPrimary);
+            Text rotLbl = m_Theme.CreateLabel("Lbl", rotRow, "Bước xoay", 13, m_Theme.FontMedium, ARFurnitureUITheme.InkPrimary);
             rotLbl.rectTransform.anchorMin = Vector2.zero;
             rotLbl.rectTransform.anchorMax = Vector2.one;
             rotLbl.rectTransform.offsetMin = new Vector2(36f, 0f);
-            rotLbl.rectTransform.offsetMax = new Vector2(-92f, 0f);
+            rotLbl.rectTransform.offsetMax = new Vector2(-124f, 0f);
 
             Image rotSegBg = m_Theme.CreateSlicedImage("RotSeg", rotRow, m_Theme.PillSolid, ARFurnitureUITheme.ChipIdle, ARFurnitureUITheme.CapsulePpu(26f), false);
             rotSegBg.rectTransform.anchorMin = new Vector2(1f, 0.5f);
             rotSegBg.rectTransform.anchorMax = new Vector2(1f, 0.5f);
             rotSegBg.rectTransform.pivot = new Vector2(1f, 0.5f);
-            rotSegBg.rectTransform.sizeDelta = new Vector2(82f, 26f);
-            rotSegBg.rectTransform.anchoredPosition = new Vector2(-8f, 0f);
+            rotSegBg.rectTransform.sizeDelta = new Vector2(116f, 26f);
+            rotSegBg.rectTransform.anchoredPosition = new Vector2(-4f, 0f);
             HorizontalLayoutGroup rshlg = rotSegBg.gameObject.AddComponent<HorizontalLayoutGroup>();
             rshlg.padding = new RectOffset(2, 2, 2, 2);
             rshlg.spacing = 2f;
@@ -1260,23 +1285,28 @@ namespace ARFurniture.UI
             rshlg.childForceExpandWidth = true;
             rshlg.childForceExpandHeight = true;
 
-            m_Theme.CreateSegmentButton("R15", rotSegBg.rectTransform, "15°", 11, Color.clear, ARFurnitureUITheme.InkPrimary, () =>
+            m_Theme.CreateSegmentButton("R90", rotSegBg.rectTransform, "90°", 10, Color.clear, ARFurnitureUITheme.InkPrimary, () =>
             {
                 NotifyHudClick();
-                m_FineRotateMode = false;
+                m_RotateStepDeg = 90f;
+            }, out m_Rot90Bg, out m_Rot90Txt, ARFurnitureUITheme.CapsulePpu(22f));
+            m_Theme.CreateSegmentButton("R15", rotSegBg.rectTransform, "15°", 10, Color.clear, ARFurnitureUITheme.InkPrimary, () =>
+            {
+                NotifyHudClick();
+                m_RotateStepDeg = 15f;
             }, out m_Rot15Bg, out m_Rot15Txt, ARFurnitureUITheme.CapsulePpu(22f));
-            m_Theme.CreateSegmentButton("R1", rotSegBg.rectTransform, "1°", 11, Color.clear, ARFurnitureUITheme.InkPrimary, () =>
+            m_Theme.CreateSegmentButton("R1", rotSegBg.rectTransform, "1°", 10, Color.clear, ARFurnitureUITheme.InkPrimary, () =>
             {
                 NotifyHudClick();
-                m_FineRotateMode = true;
+                m_RotateStepDeg = 1f;
             }, out m_Rot1Bg, out m_Rot1Txt, ARFurnitureUITheme.CapsulePpu(22f));
 
             m_Theme.CreateHorizontalDivider(card.rectTransform);
 
             RectTransform layRow = ARFurnitureUITheme.CreateRect("LayoutRow", card.rectTransform);
             LayoutElement lle = layRow.gameObject.AddComponent<LayoutElement>();
-            lle.minHeight = 40f;
-            lle.preferredHeight = 40f;
+            lle.minHeight = 38f;
+            lle.preferredHeight = 38f;
             Image layHit = layRow.gameObject.AddComponent<Image>();
             layHit.color = new Color(1f, 1f, 1f, 0.001f);
             Button layBtn = layRow.gameObject.AddComponent<Button>();
@@ -1293,18 +1323,55 @@ namespace ARFurniture.UI
             layIc.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             layIc.rectTransform.sizeDelta = new Vector2(18f, 18f);
             layIc.rectTransform.anchoredPosition = new Vector2(14f, 0f);
-            Text layTxt = m_Theme.CreateLabel("Txt", layRow, "Lưu / Tải phương án phòng", 13, m_Theme.FontSemiBold, ARFurnitureUITheme.InkPrimary);
+            Text layTxt = m_Theme.CreateLabel("Txt", layRow, "Phương án & Danh sách đồ", 13, m_Theme.FontSemiBold, ARFurnitureUITheme.InkPrimary);
             layTxt.rectTransform.anchorMin = Vector2.zero;
             layTxt.rectTransform.anchorMax = Vector2.one;
             layTxt.rectTransform.offsetMin = new Vector2(36f, 0f);
-            layTxt.rectTransform.offsetMax = new Vector2(-28f, 0f);
+            layTxt.rectTransform.offsetMax = new Vector2(-24f, 0f);
             Text chev = m_Theme.CreateLabel("Chev", layRow, ">", 14, m_Theme.FontBold, ARFurnitureUITheme.InkSecondary, TextAnchor.MiddleRight);
             chev.rectTransform.anchorMin = Vector2.zero;
             chev.rectTransform.anchorMax = Vector2.one;
             chev.rectTransform.offsetMin = Vector2.zero;
-            chev.rectTransform.offsetMax = new Vector2(-10f, 0f);
+            chev.rectTransform.offsetMax = new Vector2(-8f, 0f);
 
-            m_Theme.CreateHorizontalDivider(card.rectTransform);
+            // Nut Xoa het do da dat (2 nhip xac nhan, giu nguyen mat san AR)
+            RectTransform clrRow = ARFurnitureUITheme.CreateRect("ClearPlacedRow", card.rectTransform);
+            LayoutElement clle = clrRow.gameObject.AddComponent<LayoutElement>();
+            clle.minHeight = 38f;
+            clle.preferredHeight = 38f;
+            Image clrHit = clrRow.gameObject.AddComponent<Image>();
+            clrHit.color = new Color(1f, 1f, 1f, 0.001f);
+            Button clrBtn = clrRow.gameObject.AddComponent<Button>();
+            clrBtn.transition = Selectable.Transition.None;
+            clrBtn.onClick.AddListener(() =>
+            {
+                NotifyHudClick();
+                if (placementController == null || placementController.PlacedCount == 0) return;
+                if (m_PendingClearAllPlaced && Time.realtimeSinceStartup <= m_PendingClearAllExpiresAt)
+                {
+                    m_PendingClearAllPlaced = false;
+                    m_ShowSettingsPopover = false;
+                    placementController.ClearAllPlaced();
+                    HapticFeedbackHelper.TriggerCollisionWarning();
+                    placementController.ShowStatusNotice("Đã xóa toàn bộ đồ đã đặt (giữ nguyên mặt sàn)", 3.0f);
+                }
+                else
+                {
+                    m_PendingClearAllPlaced = true;
+                    m_PendingClearAllExpiresAt = Time.realtimeSinceStartup + 3.2f;
+                    HapticFeedbackHelper.TriggerRotateTick();
+                }
+            });
+            m_ClearAllPlacedIc = m_Theme.CreateSimpleImage("Ic", clrRow, m_Theme.GetIcon("ic_trash"), ARFurnitureUITheme.CoralBright, true, false);
+            m_ClearAllPlacedIc.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            m_ClearAllPlacedIc.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            m_ClearAllPlacedIc.rectTransform.sizeDelta = new Vector2(18f, 18f);
+            m_ClearAllPlacedIc.rectTransform.anchoredPosition = new Vector2(14f, 0f);
+            m_ClearAllPlacedTxt = m_Theme.CreateLabel("Txt", clrRow, "Xóa hết đồ đã đặt", 13, m_Theme.FontSemiBold, ARFurnitureUITheme.CoralBright);
+            m_ClearAllPlacedTxt.rectTransform.anchorMin = Vector2.zero;
+            m_ClearAllPlacedTxt.rectTransform.anchorMax = Vector2.one;
+            m_ClearAllPlacedTxt.rectTransform.offsetMin = new Vector2(36f, 0f);
+            m_ClearAllPlacedTxt.rectTransform.offsetMax = new Vector2(-10f, 0f);
 
             RectTransform rescanRow = ARFurnitureUITheme.CreateRect("RescanRow", card.rectTransform);
             LayoutElement rsle = rescanRow.gameObject.AddComponent<LayoutElement>();
@@ -1318,6 +1385,7 @@ namespace ARFurniture.UI
             {
                 NotifyHudClick();
                 m_ShowSettingsPopover = false;
+                m_PendingClearAllPlaced = false;
                 placementController?.ResetARSessionAndRescan();
             });
             Image rsIc = m_Theme.CreateSimpleImage("Ic", rescanRow, m_Theme.GetIcon("ic_rot_l"), ARFurnitureUITheme.Amber, true, false);
@@ -1329,14 +1397,28 @@ namespace ARFurniture.UI
             rsTxt.rectTransform.anchorMin = Vector2.zero;
             rsTxt.rectTransform.anchorMax = Vector2.one;
             rsTxt.rectTransform.offsetMin = new Vector2(36f, 0f);
-            rsTxt.rectTransform.offsetMax = new Vector2(-12f, 0f);
+            rsTxt.rectTransform.offsetMax = new Vector2(-10f, 0f);
 
             m_Theme.CreateHorizontalDivider(card.rectTransform);
 
-            m_PopoverTelemetryTxt = m_Theme.CreateLabel("Telemetry", card.rectTransform, "FPS 60 · 0.4ms · Vuốt 3 ngón: GVHD", 10, m_Theme.FontMedium, ARFurnitureUITheme.InkSecondary, TextAnchor.MiddleCenter);
+            // Muc phu o day danh rieng cho thuc nghiem Chuong 4 & bao ve (mac dinh TAT -> sach bong cho nguoi dung thuong)
+            m_SwDefense = m_Theme.CreateSwitchRow(card.rectTransform, "ic_camera", "Chế độ Thực nghiệm", () =>
+            {
+                NotifyHudClick();
+                SetDefenseMode(!m_DefenseMode);
+            });
+            m_SwCamGeo = m_Theme.CreateSwitchRow(card.rectTransform, "ic_sliders", "Thẻ Tâm chiếu (K, P_t)", () =>
+            {
+                NotifyHudClick();
+                m_ShowCameraDebugCard = !m_ShowCameraDebugCard;
+            });
+            m_SwCamGeoRowObj = m_SwCamGeo.RowButton.gameObject;
+            m_SwCamGeoRowObj.SetActive(false);
+
+            m_PopoverTelemetryTxt = m_Theme.CreateLabel("Telemetry", card.rectTransform, "FPS 60 · 0.4ms · Vuốt 3 ngón: Thực nghiệm", 10, m_Theme.FontMedium, ARFurnitureUITheme.InkSecondary, TextAnchor.MiddleCenter);
             LayoutElement tle = m_PopoverTelemetryTxt.gameObject.AddComponent<LayoutElement>();
-            tle.minHeight = 24f;
-            tle.preferredHeight = 24f;
+            tle.minHeight = 20f;
+            tle.preferredHeight = 20f;
         }
 
         // ---------------------------------------------------------------------
@@ -1373,16 +1455,39 @@ namespace ARFurniture.UI
             }
             m_QuickTuneChipObj = quickTuneBtn.gameObject;
 
-            // Dong goi y cu chi gon khi dang chon mon da dat (hien ngay tren thanh Contextual Bar)
-            Image hintBg = m_Theme.CreateSlicedImage("GestureHintPill", dock, m_Theme.GlassPill, Color.white, ARFurnitureUITheme.CapsulePpu(24f), false);
-            hintBg.rectTransform.anchorMin = new Vector2(0.5f, 0f);
-            hintBg.rectTransform.anchorMax = new Vector2(0.5f, 0f);
-            hintBg.rectTransform.pivot = new Vector2(0.5f, 0f);
-            hintBg.rectTransform.sizeDelta = new Vector2(262f, 24f);
-            hintBg.rectTransform.anchoredPosition = new Vector2(0f, 138f);
-            Text hintTxt = m_Theme.CreateLabel("Txt", hintBg.rectTransform, "Kéo 1 ngón: Dời · 2 ngón: Xoay / Thu nhỏ", 10, m_Theme.FontMedium, ARFurnitureUITheme.InkSecondary, TextAnchor.MiddleCenter);
-            ARFurnitureUITheme.StretchFill(hintTxt.rectTransform, 12f, 0f, 12f, 0f);
-            m_GestureHintObj = hintBg.gameObject;
+            // Hang phia tren thanh Contextual Bar khi dang chon mon da dat: nut Nhan ban (1 cham) + goi y cu chi gon
+            RectTransform selSubRow = ARFurnitureUITheme.CreateRect("SelectedSubRow", dock);
+            selSubRow.anchorMin = new Vector2(0.5f, 0f);
+            selSubRow.anchorMax = new Vector2(0.5f, 0f);
+            selSubRow.pivot = new Vector2(0.5f, 0f);
+            selSubRow.sizeDelta = new Vector2(340f, 28f);
+            selSubRow.anchoredPosition = new Vector2(0f, 138f);
+            HorizontalLayoutGroup srhlg = selSubRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            srhlg.childAlignment = TextAnchor.MiddleCenter;
+            srhlg.spacing = 6f;
+            srhlg.childControlWidth = false;
+            srhlg.childControlHeight = false;
+
+            Button dupBtn = m_Theme.CreatePillButton("BtnDuplicate", selSubRow, "Nhân bản", "ic_copy", 10, ARFurnitureUITheme.AppleBlue, Color.white, () =>
+            {
+                NotifyHudClick();
+                placementController?.DuplicateSelectedPlacedItem();
+            }, out Image dupBg, out _, out Image dupIc, false, ARFurnitureUITheme.CapsulePpu(26f));
+            dupBg.rectTransform.sizeDelta = new Vector2(96f, 26f);
+            HorizontalLayoutGroup dupHlg = dupBtn.GetComponent<HorizontalLayoutGroup>();
+            if (dupHlg != null) { dupHlg.padding = new RectOffset(9, 10, 0, 0); dupHlg.spacing = 4f; }
+            if (dupIc != null)
+            {
+                dupIc.rectTransform.sizeDelta = new Vector2(12f, 12f);
+                LayoutElement dle = dupIc.GetComponent<LayoutElement>();
+                if (dle != null) { dle.minWidth = 12f; dle.preferredWidth = 12f; dle.preferredHeight = 12f; }
+            }
+
+            Image hintBg = m_Theme.CreateSlicedImage("GestureHintPill", selSubRow, m_Theme.GlassPill, Color.white, ARFurnitureUITheme.CapsulePpu(26f), false);
+            hintBg.rectTransform.sizeDelta = new Vector2(228f, 26f);
+            Text hintTxt = m_Theme.CreateLabel("Txt", hintBg.rectTransform, "Kéo 1 ngón: Dời · 2 ngón: Xoay/Cỡ", 10, m_Theme.FontMedium, ARFurnitureUITheme.InkSecondary, TextAnchor.MiddleCenter);
+            ARFurnitureUITheme.StretchFill(hintTxt.rectTransform, 10f, 0f, 10f, 0f);
+            m_GestureHintObj = selSubRow.gameObject;
             m_GestureHintObj.SetActive(false);
 
             // Layer 1A: Contextual Floating Transform Capsule (bo ban nguyet chuan 44pt)
@@ -1443,14 +1548,14 @@ namespace ARFurniture.UI
             m_Theme.CreateCircleIconButton("RotL", transBar.rectTransform, "ic_rot_l", 30f, () =>
             {
                 NotifyHudClick();
-                placementController?.RotateActiveItem(m_FineRotateMode ? -1f : -15f);
+                placementController?.RotateActiveItem(-m_RotateStepDeg);
             }, out Image rlBg, out _, false);
             rlBg.color = ARFurnitureUITheme.ChipIdle;
 
             m_Theme.CreateCircleIconButton("RotR", transBar.rectTransform, "ic_rot_r", 30f, () =>
             {
                 NotifyHudClick();
-                placementController?.RotateActiveItem(m_FineRotateMode ? 1f : 15f);
+                placementController?.RotateActiveItem(m_RotateStepDeg);
             }, out Image rrBg, out _, false);
             rrBg.color = ARFurnitureUITheme.ChipIdle;
 
@@ -1637,6 +1742,42 @@ namespace ARFurniture.UI
                 placementController?.DeleteSelectedPlacedItem();
             }, out Image delBg, out _, out _, false);
             delBg.color = ARFurnitureUITheme.Coral;
+        }
+
+        // ---------------------------------------------------------------------
+        // CHE DO XEM PHONG (VIEW MODE - ~96% MAN HINH THOANG DE NGAM TONG THE)
+        // ---------------------------------------------------------------------
+        private void BuildViewModeOverlay(Transform parent)
+        {
+            RectTransform bar = ARFurnitureUITheme.CreateRect("ViewModeBottomBar", parent);
+            bar.anchorMin = new Vector2(0.5f, 0f);
+            bar.anchorMax = new Vector2(0.5f, 0f);
+            bar.pivot = new Vector2(0.5f, 0f);
+            bar.sizeDelta = new Vector2(286f, 44f);
+            bar.anchoredPosition = new Vector2(0f, 12f);
+            m_ViewModeBarObj = bar.gameObject;
+            m_ViewModeBarObj.SetActive(false);
+
+            HorizontalLayoutGroup hlg = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.spacing = 10f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+
+            m_Theme.CreatePillButton("BtnExitView", bar, "Đặt tiếp", "ic_plus", 12, ARFurnitureUITheme.Emerald, Color.white, () =>
+            {
+                NotifyHudClick();
+                placementController?.SetViewRoomMode(false);
+            }, out _, out _, out _, false, ARFurnitureUITheme.CapsulePpu(44f));
+
+            m_Theme.CreatePillButton("BtnViewSummary", bar, "Danh sách (0)", "ic_layout", 12, Color.white, ARFurnitureUITheme.InkPrimary, () =>
+            {
+                NotifyHudClick();
+                m_LayoutSheetTab = 1;
+                m_ShowLayoutSheet = true;
+            }, out _, out m_ViewModeListTxt, out _, true, ARFurnitureUITheme.CapsulePpu(44f));
         }
 
         // ---------------------------------------------------------------------
@@ -1932,7 +2073,101 @@ namespace ARFurniture.UI
                 m_RulerSuggestChips.Add(new RulerSuggestChip { Root = chipBg.gameObject, ThumbImg = th, NameTxt = nm, WidthTxt = wd });
             }
 
+            // Thanh ngam tam Apple Measure khi dang cham Diem A hoac Diem B (nut + tron o giua de khong bi ngon tay che)
+            RectTransform aimBar = ARFurnitureUITheme.CreateRect("RulerAimBar", root);
+            LayoutElement aimLe = aimBar.gameObject.AddComponent<LayoutElement>();
+            aimLe.minHeight = 84f;
+            aimLe.preferredHeight = 84f;
+            aimLe.flexibleHeight = 0f;
+            m_RulerAimBarObj = aimBar.gameObject;
+
+            // Trai: nut Huy diem A (chi hien sau khi da cham A)
+            Button cancelABtn = m_Theme.CreatePillButton("BtnCancelA", aimBar, "Hủy A", "ic_close", 11, Color.white, ARFurnitureUITheme.CoralBright, () =>
+            {
+                NotifyHudClick();
+                arRuler?.ClearMeasurement();
+            }, out Image caBg, out _, out Image caIc, true, ARFurnitureUITheme.CapsulePpu(40f));
+            caBg.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            caBg.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            caBg.rectTransform.pivot = new Vector2(0f, 0.5f);
+            caBg.rectTransform.sizeDelta = new Vector2(96f, 40f);
+            caBg.rectTransform.anchoredPosition = new Vector2(0f, 4f);
+            if (caIc != null)
+            {
+                caIc.rectTransform.sizeDelta = new Vector2(13f, 13f);
+                LayoutElement cale = caIc.GetComponent<LayoutElement>();
+                if (cale != null) { cale.minWidth = 13f; cale.preferredWidth = 13f; cale.preferredHeight = 13f; }
+            }
+            m_RulerCancelABtnObj = cancelABtn.gameObject;
+
+            // Giua: Nut tron + cham diem theo tam ngam ( • )
+            RectTransform dropWrap = ARFurnitureUITheme.CreateRect("RulerDropWrap", aimBar);
+            dropWrap.anchorMin = new Vector2(0.5f, 0.5f);
+            dropWrap.anchorMax = new Vector2(0.5f, 0.5f);
+            dropWrap.sizeDelta = new Vector2(100f, 82f);
+            dropWrap.anchoredPosition = Vector2.zero;
+
+            RectTransform dropBtnRt = ARFurnitureUITheme.CreateRect("RulerDropButton", dropWrap);
+            dropBtnRt.anchorMin = new Vector2(0.5f, 1f);
+            dropBtnRt.anchorMax = new Vector2(0.5f, 1f);
+            dropBtnRt.pivot = new Vector2(0.5f, 1f);
+            dropBtnRt.sizeDelta = new Vector2(64f, 64f);
+            dropBtnRt.anchoredPosition = Vector2.zero;
+
+            Image dropRing = dropBtnRt.gameObject.AddComponent<Image>();
+            dropRing.sprite = m_Theme.CircleRing;
+            dropRing.color = ARFurnitureUITheme.Cyan;
+            dropRing.raycastTarget = true;
+
+            Button dropBtn = dropBtnRt.gameObject.AddComponent<Button>();
+            dropBtn.transition = Selectable.Transition.None;
+            dropBtnRt.gameObject.AddComponent<UIPressFeedback>();
+            dropBtn.onClick.AddListener(() =>
+            {
+                NotifyHudClick();
+                placementController?.DropRulerPointAtScreenCenter();
+            });
+
+            Image dropInner = m_Theme.CreateSimpleImage("Inner", dropBtnRt, m_Theme.CircleSolidShadow, Color.white, true, false);
+            dropInner.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            dropInner.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            dropInner.rectTransform.sizeDelta = new Vector2(53f, 53f);
+
+            Image dropIc = m_Theme.CreateSimpleImage("Icon", dropInner.rectTransform, m_Theme.GetIcon("ic_plus"), ARFurnitureUITheme.InkDark, true, false);
+            dropIc.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            dropIc.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            dropIc.rectTransform.sizeDelta = new Vector2(22f, 22f);
+
+            m_RulerDropCaptionTxt = m_Theme.CreateLabel("DropCap", dropWrap, "Chấm điểm A", 10, m_Theme.FontBold, Color.white, TextAnchor.UpperCenter, false);
+            m_RulerDropCaptionTxt.rectTransform.anchorMin = new Vector2(0f, 0f);
+            m_RulerDropCaptionTxt.rectTransform.anchorMax = new Vector2(1f, 0f);
+            m_RulerDropCaptionTxt.rectTransform.pivot = new Vector2(0.5f, 0f);
+            m_RulerDropCaptionTxt.rectTransform.sizeDelta = new Vector2(10f, 15f);
+            m_RulerDropCaptionTxt.rectTransform.anchoredPosition = Vector2.zero;
+            Outline dOl = m_RulerDropCaptionTxt.gameObject.AddComponent<Outline>();
+            dOl.effectColor = new Color(0.03f, 0.06f, 0.12f, 0.85f);
+            dOl.effectDistance = new Vector2(0.85f, -0.85f);
+
+            // Phai: Quay lai dat do
+            Button aimBackBtn = m_Theme.CreatePillButton("BtnAimBack", aimBar, "Đặt đồ", "ic_back", 11, Color.white, ARFurnitureUITheme.InkPrimary, () =>
+            {
+                NotifyHudClick();
+                modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
+            }, out Image abBg, out _, out Image abIc, true, ARFurnitureUITheme.CapsulePpu(40f));
+            abBg.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+            abBg.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            abBg.rectTransform.pivot = new Vector2(1f, 0.5f);
+            abBg.rectTransform.sizeDelta = new Vector2(96f, 40f);
+            abBg.rectTransform.anchoredPosition = new Vector2(0f, 4f);
+            if (abIc != null)
+            {
+                abIc.rectTransform.sizeDelta = new Vector2(13f, 13f);
+                LayoutElement able = abIc.GetComponent<LayoutElement>();
+                if (able != null) { able.minWidth = 13f; able.preferredWidth = 13f; able.preferredHeight = 13f; }
+            }
+
             RectTransform actRow = ARFurnitureUITheme.CreateRect("RulerActionRow", root);
+            m_RulerActionRowObj = actRow.gameObject;
             LayoutElement actLe = actRow.gameObject.AddComponent<LayoutElement>();
             actLe.minHeight = 48f;
             actLe.preferredHeight = 48f;
@@ -1944,7 +2179,7 @@ namespace ARFurniture.UI
             ahlg.childForceExpandWidth = true;
             ahlg.childForceExpandHeight = true;
 
-            m_Theme.CreatePillButton("BtnClearRuler", actRow, "Xóa đoạn đo", "ic_trash", 13, Color.white, ARFurnitureUITheme.CoralBright, () =>
+            m_Theme.CreatePillButton("BtnClearRuler", actRow, "Đo đoạn mới", "ic_trash", 13, Color.white, ARFurnitureUITheme.CoralBright, () =>
             {
                 NotifyHudClick();
                 arRuler?.ClearMeasurement();
@@ -1958,7 +2193,7 @@ namespace ARFurniture.UI
         }
 
         // ---------------------------------------------------------------------
-        // ROOM SETUP (PHONG S) BOTTOM DOCK
+        // ROOM SETUP (PHONG S) BOTTOM DOCK (CHAM TAM CHINH XAC + HOAN TAC)
         // ---------------------------------------------------------------------
         private void BuildRoomSetupBottomDock(Transform parent)
         {
@@ -1967,21 +2202,40 @@ namespace ARFurniture.UI
             root.anchorMax = new Vector2(1f, 0f);
             root.pivot = new Vector2(0.5f, 0f);
             root.offsetMin = new Vector2(16f, 8f);
-            root.offsetMax = new Vector2(-16f, 118f);
+            root.offsetMax = new Vector2(-16f, 168f);
             m_RoomDockRoot = root.gameObject;
             m_RoomDockRoot.SetActive(false);
 
             VerticalLayoutGroup vlg = root.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.childAlignment = TextAnchor.LowerCenter;
-            vlg.spacing = 10f;
+            vlg.spacing = 8f;
             vlg.childControlWidth = true;
             vlg.childControlHeight = false;
             vlg.childForceExpandWidth = true;
 
-            Image stepper = m_Theme.CreateSlicedImage("RoomStepper", root, m_Theme.GlassPill, Color.white, ARFurnitureUITheme.CapsulePpu(42f), true);
-            stepper.rectTransform.sizeDelta = new Vector2(0f, 42f);
+            // Nut cham goc / diem ngay tai tam ngam ( • )
+            RectTransform dropWrap = ARFurnitureUITheme.CreateRect("RoomDropWrap", root);
+            dropWrap.sizeDelta = new Vector2(0f, 38f);
+            Button dropRoomBtn = m_Theme.CreatePillButton("BtnDropRoomPoint", dropWrap, "Chấm góc sàn tại tâm", "ic_plus", 12, ARFurnitureUITheme.AppleBlue, Color.white, () =>
+            {
+                NotifyHudClick();
+                placementController?.DropRoomSetupPointAtScreenCenter();
+            }, out Image drBg, out m_RoomDropBtnTxt, out Image drIc, false, ARFurnitureUITheme.CapsulePpu(38f));
+            drBg.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            drBg.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            drBg.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            drBg.rectTransform.sizeDelta = new Vector2(214f, 38f);
+            if (drIc != null)
+            {
+                drIc.rectTransform.sizeDelta = new Vector2(14f, 14f);
+                LayoutElement drle = drIc.GetComponent<LayoutElement>();
+                if (drle != null) { drle.minWidth = 14f; drle.preferredWidth = 14f; drle.preferredHeight = 14f; }
+            }
+
+            Image stepper = m_Theme.CreateSlicedImage("RoomStepper", root, m_Theme.GlassPill, Color.white, ARFurnitureUITheme.CapsulePpu(40f), true);
+            stepper.rectTransform.sizeDelta = new Vector2(0f, 40f);
             HorizontalLayoutGroup shlg = stepper.gameObject.AddComponent<HorizontalLayoutGroup>();
-            shlg.padding = new RectOffset(5, 5, 5, 5);
+            shlg.padding = new RectOffset(4, 4, 4, 4);
             shlg.spacing = 4f;
             shlg.childControlWidth = true;
             shlg.childControlHeight = true;
@@ -2002,49 +2256,73 @@ namespace ARFurniture.UI
             }
 
             RectTransform actRow = ARFurnitureUITheme.CreateRect("RoomActions", root);
-            actRow.sizeDelta = new Vector2(0f, 48f);
+            actRow.sizeDelta = new Vector2(0f, 46f);
             HorizontalLayoutGroup ahlg = actRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            ahlg.spacing = 8f;
+            ahlg.spacing = 6f;
             ahlg.childControlWidth = true;
             ahlg.childControlHeight = true;
             ahlg.childForceExpandWidth = true;
             ahlg.childForceExpandHeight = true;
 
-            Button btnCloseRoom = m_Theme.CreatePillButton("BtnCloseRoom", actRow, "Đóng phòng", "ic_check", 11, ARFurnitureUITheme.Emerald, Color.white, () =>
+            Button btnCloseRoom = m_Theme.CreatePillButton("BtnCloseRoom", actRow, "Đóng", "ic_check", 11, ARFurnitureUITheme.Emerald, Color.white, () =>
             {
                 NotifyHudClick();
-                roomModel?.CloseRoomPolygon();
-                HapticFeedbackHelper.TriggerPlaceImpact();
-            }, out _, out _, out Image icCloseR, false, ARFurnitureUITheme.CapsulePpu(46f));
-            ConfigureCompactRoomActionButton(btnCloseRoom, icCloseR, 1.15f);
+                if (roomModel != null && roomModel.CloseRoomPolygon())
+                {
+                    HapticFeedbackHelper.TriggerPlaceImpact();
+                    placementController?.ShowStatusNotice("Đã đóng đa giác phòng S", 2.5f);
+                }
+                else
+                {
+                    placementController?.ShowStatusNotice("Cần chấm tối thiểu 3 góc sàn trước khi đóng phòng", 2.5f);
+                }
+            }, out _, out _, out Image icCloseR, false, ARFurnitureUITheme.CapsulePpu(44f));
+            ConfigureCompactRoomActionButton(btnCloseRoom, icCloseR, 1.0f);
+
+            Button btnUndoRoom = m_Theme.CreatePillButton("BtnUndoRoom", actRow, "Hoàn tác", "ic_undo", 11, Color.white, ARFurnitureUITheme.InkPrimary, () =>
+            {
+                NotifyHudClick();
+                if (roomModel != null && roomModel.UndoLastAction(out string msg))
+                {
+                    HapticFeedbackHelper.TriggerRotateTick();
+                    placementController?.ShowStatusNotice(msg, 2.5f);
+                }
+            }, out m_RoomUndoBg, out m_RoomUndoTxt, out Image icUndoR, true, ARFurnitureUITheme.CapsulePpu(44f));
+            ConfigureCompactRoomActionButton(btnUndoRoom, icUndoR, 1.15f);
 
             Button btnClearRoom = m_Theme.CreatePillButton("BtnClearRoom", actRow, "Xóa hết", "ic_trash", 11, Color.white, ARFurnitureUITheme.CoralBright, () =>
             {
                 NotifyHudClick();
                 roomModel?.ClearAllRoomData();
-            }, out _, out _, out Image icClearR, true, ARFurnitureUITheme.CapsulePpu(46f));
-            ConfigureCompactRoomActionButton(btnClearRoom, icClearR, 1.0f);
+                placementController?.ShowStatusNotice("Đã xóa dữ liệu phòng S", 2.5f);
+            }, out _, out _, out Image icClearR, true, ARFurnitureUITheme.CapsulePpu(44f));
+            ConfigureCompactRoomActionButton(btnClearRoom, icClearR, 1.05f);
 
             Button btnDoneRoom = m_Theme.CreatePillButton("BtnDoneRoom", actRow, "Đặt đồ", null, 11, Color.white, ARFurnitureUITheme.InkPrimary, () =>
             {
                 NotifyHudClick();
                 roomModel?.CancelPendingTap();
                 modeSwitcher?.SetTool(InteractionTool.FurniturePlacement);
-            }, out _, out _, out Image icDoneR, true, ARFurnitureUITheme.CapsulePpu(46f));
+            }, out _, out _, out Image icDoneR, true, ARFurnitureUITheme.CapsulePpu(44f));
             ConfigureCompactRoomActionButton(btnDoneRoom, icDoneR, 0.85f);
         }
 
         private static void ConfigureCompactRoomActionButton(Button btn, Image icon, float flexWeight)
         {
             HorizontalLayoutGroup hlg = btn.GetComponent<HorizontalLayoutGroup>();
-            if (hlg != null) { hlg.padding = new RectOffset(8, 8, 0, 0); hlg.spacing = 5f; }
-            if (icon != null) icon.rectTransform.sizeDelta = new Vector2(13f, 13f);
+            if (hlg != null) { hlg.padding = new RectOffset(6, 6, 0, 0); hlg.spacing = 4f; }
+            if (icon != null)
+            {
+                icon.rectTransform.sizeDelta = new Vector2(12f, 12f);
+                LayoutElement ile = icon.GetComponent<LayoutElement>();
+                if (ile != null) { ile.minWidth = 12f; ile.preferredWidth = 12f; ile.preferredHeight = 12f; }
+            }
             LayoutElement le = btn.gameObject.AddComponent<LayoutElement>();
             le.minWidth = 0f;
             le.preferredWidth = 0f;
             le.flexibleWidth = flexWeight;
-            le.minHeight = 46f;
-            le.preferredHeight = 46f;
+            le.minHeight = 44f;
+            le.preferredHeight = 44f;
         }
 
         // ---------------------------------------------------------------------
@@ -2313,7 +2591,7 @@ namespace ARFurniture.UI
             sheet.rectTransform.anchorMin = new Vector2(0f, 0f);
             sheet.rectTransform.anchorMax = new Vector2(1f, 0f);
             sheet.rectTransform.pivot = new Vector2(0.5f, 0f);
-            sheet.rectTransform.sizeDelta = new Vector2(0f, 354f);
+            sheet.rectTransform.sizeDelta = new Vector2(0f, 416f);
 
             Image grabber = m_Theme.CreateSlicedImage("Grabber", sheet.rectTransform, m_Theme.PillSolid, new Color(1f, 1f, 1f, 0.28f), ARFurnitureUITheme.CapsulePpu(4f), false);
             grabber.rectTransform.anchorMin = new Vector2(0.5f, 1f);
@@ -2322,19 +2600,19 @@ namespace ARFurniture.UI
             grabber.rectTransform.sizeDelta = new Vector2(40f, 4f);
             grabber.rectTransform.anchoredPosition = new Vector2(0f, -12f);
 
-            Text title = m_Theme.CreateLabel("Title", sheet.rectTransform, "Phương án bố trí phòng", 17, m_Theme.FontBold, ARFurnitureUITheme.InkPrimary);
-            title.rectTransform.anchorMin = new Vector2(0f, 1f);
-            title.rectTransform.anchorMax = new Vector2(1f, 1f);
-            title.rectTransform.pivot = new Vector2(0f, 1f);
-            title.rectTransform.offsetMin = new Vector2(20f, -48f);
-            title.rectTransform.offsetMax = new Vector2(-64f, -24f);
+            m_LayoutSheetTitleTxt = m_Theme.CreateLabel("Title", sheet.rectTransform, "Phương án & Danh sách đồ", 17, m_Theme.FontBold, ARFurnitureUITheme.InkPrimary);
+            m_LayoutSheetTitleTxt.rectTransform.anchorMin = new Vector2(0f, 1f);
+            m_LayoutSheetTitleTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            m_LayoutSheetTitleTxt.rectTransform.pivot = new Vector2(0f, 1f);
+            m_LayoutSheetTitleTxt.rectTransform.offsetMin = new Vector2(20f, -48f);
+            m_LayoutSheetTitleTxt.rectTransform.offsetMax = new Vector2(-64f, -24f);
 
-            Text sub = m_Theme.CreateLabel("Sub", sheet.rectTransform, "Lưu ảnh phòng kèm vị trí, góc xoay & tỷ lệ (JSON)", 11, m_Theme.FontMedium, ARFurnitureUITheme.InkSecondary);
-            sub.rectTransform.anchorMin = new Vector2(0f, 1f);
-            sub.rectTransform.anchorMax = new Vector2(1f, 1f);
-            sub.rectTransform.pivot = new Vector2(0f, 1f);
-            sub.rectTransform.offsetMin = new Vector2(20f, -66f);
-            sub.rectTransform.offsetMax = new Vector2(-64f, -48f);
+            m_LayoutSheetSubTxt = m_Theme.CreateLabel("Sub", sheet.rectTransform, "Lưu phương án bố trí hoặc xem kích thước chốt mua đồ", 11, m_Theme.FontMedium, ARFurnitureUITheme.InkSecondary);
+            m_LayoutSheetSubTxt.rectTransform.anchorMin = new Vector2(0f, 1f);
+            m_LayoutSheetSubTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            m_LayoutSheetSubTxt.rectTransform.pivot = new Vector2(0f, 1f);
+            m_LayoutSheetSubTxt.rectTransform.offsetMin = new Vector2(20f, -66f);
+            m_LayoutSheetSubTxt.rectTransform.offsetMax = new Vector2(-64f, -48f);
 
             m_Theme.CreateCircleIconButton("CloseLayout", sheet.rectTransform, "ic_close", 34f, () =>
             {
@@ -2347,8 +2625,91 @@ namespace ARFurniture.UI
             clBg.rectTransform.pivot = new Vector2(1f, 1f);
             clBg.rectTransform.anchoredPosition = new Vector2(-18f, -26f);
 
-            m_Slot1Refs = BuildLayoutSlotCard(sheet.rectTransform, 1, -80f);
-            m_Slot2Refs = BuildLayoutSlotCard(sheet.rectTransform, 2, -202f);
+            // 2-Tab Bar: [ Phuong an luu | Danh sach do (N) ]
+            Image tabBarBg = m_Theme.CreateSlicedImage("LayoutTabs", sheet.rectTransform, m_Theme.PillSolid, ARFurnitureUITheme.ChipIdle, ARFurnitureUITheme.CapsulePpu(36f), false);
+            tabBarBg.rectTransform.anchorMin = new Vector2(0f, 1f);
+            tabBarBg.rectTransform.anchorMax = new Vector2(1f, 1f);
+            tabBarBg.rectTransform.pivot = new Vector2(0.5f, 1f);
+            tabBarBg.rectTransform.offsetMin = new Vector2(20f, -108f);
+            tabBarBg.rectTransform.offsetMax = new Vector2(-20f, -72f);
+
+            HorizontalLayoutGroup tabHlg = tabBarBg.gameObject.AddComponent<HorizontalLayoutGroup>();
+            tabHlg.padding = new RectOffset(3, 3, 3, 3);
+            tabHlg.spacing = 4f;
+            tabHlg.childControlWidth = true;
+            tabHlg.childControlHeight = true;
+            tabHlg.childForceExpandWidth = true;
+            tabHlg.childForceExpandHeight = true;
+
+            m_Theme.CreateSegmentButton("TabSlots", tabBarBg.rectTransform, "Phương án lưu", 11, Color.white, ARFurnitureUITheme.InkDark, () =>
+            {
+                NotifyHudClick();
+                m_LayoutSheetTab = 0;
+            }, out m_LayoutTab0Bg, out m_LayoutTab0Txt, ARFurnitureUITheme.CapsulePpu(30f));
+
+            m_Theme.CreateSegmentButton("TabPlaced", tabBarBg.rectTransform, "Danh sách đồ (0)", 11, Color.clear, ARFurnitureUITheme.InkSecondary, () =>
+            {
+                NotifyHudClick();
+                m_LayoutSheetTab = 1;
+            }, out m_LayoutTab1Bg, out m_LayoutTab1Txt, ARFurnitureUITheme.CapsulePpu(30f));
+
+            // Pane 0: Phuong an 1 & 2
+            RectTransform slotsPane = ARFurnitureUITheme.CreateRect("SlotsPane", sheet.rectTransform);
+            slotsPane.anchorMin = Vector2.zero;
+            slotsPane.anchorMax = Vector2.one;
+            slotsPane.offsetMin = new Vector2(0f, 0f);
+            slotsPane.offsetMax = new Vector2(0f, -118f);
+            m_LayoutSlotsPaneObj = slotsPane.gameObject;
+
+            m_Slot1Refs = BuildLayoutSlotCard(slotsPane, 1, -4f);
+            m_Slot2Refs = BuildLayoutSlotCard(slotsPane, 2, -126f);
+
+            // Pane 1: Danh sach do da dat & kich thuoc chot mua do
+            RectTransform sumPane = ARFurnitureUITheme.CreateRect("PlacedSummaryPane", sheet.rectTransform);
+            sumPane.anchorMin = Vector2.zero;
+            sumPane.anchorMax = Vector2.one;
+            sumPane.offsetMin = new Vector2(20f, 18f);
+            sumPane.offsetMax = new Vector2(-20f, -118f);
+            m_PlacedSummaryPaneObj = sumPane.gameObject;
+            m_PlacedSummaryPaneObj.SetActive(false);
+
+            Text emptyTxt = m_Theme.CreateLabel("EmptyHint", sumPane, "Chưa có món nội thất nào được đặt trong phòng.", 12, m_Theme.FontMedium, ARFurnitureUITheme.InkSecondary, TextAnchor.MiddleCenter, true);
+            ARFurnitureUITheme.StretchFill(emptyTxt.rectTransform, 16f, 16f, 16f, 16f);
+            m_PlacedSummaryEmptyObj = emptyTxt.gameObject;
+
+            RectTransform srRt = ARFurnitureUITheme.CreateRect("SummaryScroll", sumPane);
+            ARFurnitureUITheme.StretchFill(srRt);
+            Image srMask = srRt.gameObject.AddComponent<Image>();
+            srMask.color = Color.white;
+            Mask msk = srRt.gameObject.AddComponent<Mask>();
+            msk.showMaskGraphic = false;
+
+            ScrollRect sr = srRt.gameObject.AddComponent<ScrollRect>();
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Elastic;
+            sr.scrollSensitivity = 25f;
+
+            m_PlacedSummaryContent = ARFurnitureUITheme.CreateRect("Content", srRt);
+            m_PlacedSummaryContent.anchorMin = new Vector2(0f, 1f);
+            m_PlacedSummaryContent.anchorMax = new Vector2(1f, 1f);
+            m_PlacedSummaryContent.pivot = new Vector2(0.5f, 1f);
+            m_PlacedSummaryContent.offsetMin = Vector2.zero;
+            m_PlacedSummaryContent.offsetMax = Vector2.zero;
+
+            VerticalLayoutGroup svlg = m_PlacedSummaryContent.gameObject.AddComponent<VerticalLayoutGroup>();
+            svlg.spacing = 8f;
+            svlg.padding = new RectOffset(0, 0, 2, 16);
+            svlg.childControlWidth = true;
+            svlg.childControlHeight = false;
+            svlg.childForceExpandWidth = true;
+            svlg.childForceExpandHeight = false;
+
+            ContentSizeFitter scsf = m_PlacedSummaryContent.gameObject.AddComponent<ContentSizeFitter>();
+            scsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            sr.viewport = srRt;
+            sr.content = m_PlacedSummaryContent;
         }
 
         private LayoutSlotVisualRefs BuildLayoutSlotCard(Transform parent, int slotNum, float topOffset)
@@ -2528,40 +2889,60 @@ namespace ARFurniture.UI
                 m_CatalogState = CatalogSheetState.Closed;
                 m_ShowLayoutSheet = false;
                 m_ShowSettingsPopover = false;
+                if (placementController != null && placementController.IsViewRoomMode)
+                    placementController.SetViewRoomMode(false);
             }
 
             if (!m_ShowLayoutSheet)
                 m_PendingDeleteSlot = -1;
+            if (!m_ShowSettingsPopover || Time.realtimeSinceStartup > m_PendingClearAllExpiresAt)
+                m_PendingClearAllPlaced = false;
 
-            m_TopPlacementRow.SetActive(inPlace);
+            bool inViewRoom = inPlace && placementController != null && placementController.IsViewRoomMode;
+
+            m_TopPlacementRow.SetActive(inPlace && !inViewRoom);
             m_TopRulerRow.SetActive(inRuler);
             m_TopRoomRow.SetActive(inRoom);
 
-            // An tam cum nut day khi mo Danh muc mo rong hoac Bang Phuong an de nen kinh sach tuyet doi
+            // An tam cum nut day khi mo Danh muc mo rong, Bang Phuong an hoac che do Xem phong
             bool bottomSheetCovering = m_CatalogState == CatalogSheetState.Expanded || m_ShowLayoutSheet;
-            m_PlacementDockRoot.SetActive(inPlace && !bottomSheetCovering);
+            m_PlacementDockRoot.SetActive(inPlace && !inViewRoom && !bottomSheetCovering);
             m_RulerDockRoot.SetActive(inRuler);
             m_RoomDockRoot.SetActive(inRoom);
 
-            m_PopoverRoot.SetActive(m_ShowSettingsPopover && inPlace);
-            m_CatalogPeekObj.SetActive(inPlace && m_CatalogState == CatalogSheetState.Peek);
-            m_CatalogSheetRoot.SetActive(inPlace && m_CatalogState == CatalogSheetState.Expanded);
+            if (m_ViewModeBarObj != null)
+            {
+                m_ViewModeBarObj.SetActive(inViewRoom && !m_ShowLayoutSheet);
+                if (m_ViewModeListTxt != null)
+                {
+                    int cnt = placementController != null ? placementController.PlacedCount : 0;
+                    m_ViewModeListTxt.text = $"Danh sách ({cnt})";
+                }
+            }
+
+            m_PopoverRoot.SetActive(m_ShowSettingsPopover && inPlace && !inViewRoom);
+            m_CatalogPeekObj.SetActive(inPlace && !inViewRoom && m_CatalogState == CatalogSheetState.Peek);
+            m_CatalogSheetRoot.SetActive(inPlace && !inViewRoom && m_CatalogState == CatalogSheetState.Expanded);
             m_LayoutSheetRoot.SetActive(inPlace && m_ShowLayoutSheet);
-            // Tam an The Tam chieu va thanh trang thai khi mo bang Cai dat de khong bi chong chu
-            m_GeoCardObj.SetActive(m_ShowCameraDebugCard && !m_ShowSettingsPopover);
+
+            // The Tam chieu chi hien khi bat Che do Thuc nghiem
+            bool showGeoCard = m_DefenseMode && m_ShowCameraDebugCard && !m_ShowSettingsPopover && !inViewRoom;
+            m_GeoCardObj.SetActive(showGeoCard);
             if (m_StatusPillRect != null)
-                m_StatusPillRect.gameObject.SetActive(!m_ShowSettingsPopover);
+                m_StatusPillRect.gameObject.SetActive(!m_ShowSettingsPopover && !inViewRoom);
 
-            // Tat han tam ngam Thuoc do AR khi roi khoi che do Thuoc do (sua triet de loi dinh tam giua man hinh)
-            if (!inRuler && m_RulerCrosshairObj != null && m_RulerCrosshairObj.activeSelf)
-                m_RulerCrosshairObj.SetActive(false);
+            // Tam ngam chinh giua man hinh ( • ): hien khi ngam cham diem o Thuoc do AR hoac Phong S
+            bool showCrosshair = !m_ShowSettingsPopover && !m_ShowLayoutSheet
+                && ((inRuler && (arRuler == null || !arRuler.HasMeasurement)) || inRoom);
+            if (m_RulerCrosshairObj != null && m_RulerCrosshairObj.activeSelf != showCrosshair)
+                m_RulerCrosshairObj.SetActive(showCrosshair);
 
-            bool showMinimap = inRoom || (m_DefenseMode && !m_ShowCameraDebugCard && !m_ShowSettingsPopover && roomModel != null && roomModel.RoomCornerCount >= 2);
+            bool showMinimap = !inViewRoom && (inRoom || (m_DefenseMode && !showGeoCard && !m_ShowSettingsPopover && roomModel != null && roomModel.RoomCornerCount >= 2));
             m_MinimapCardObj.SetActive(showMinimap);
 
-            // AR Onboarding Pill: chi hien luc moi mo app chua quet duoc san va chua dat mon nao (khong nhay lai giua chung)
+            // AR Onboarding Pill: chi hien luc moi mo app chua quet duoc san va chua dat mon nao
             bool showOnboarding = m_ForceShowOnboardingPreview
-                || (inPlace && m_CatalogState == CatalogSheetState.Closed && !m_ShowLayoutSheet && !m_ShowSettingsPopover
+                || (inPlace && !inViewRoom && m_CatalogState == CatalogSheetState.Closed && !m_ShowLayoutSheet && !m_ShowSettingsPopover
                     && placementController != null && !placementController.HasFloorDetected
                     && placementController.PlacedCount == 0
                     && !placementController.HasPreviewTarget && !placementController.HasSelectedPlacedItem);
@@ -2572,26 +2953,26 @@ namespace ARFurniture.UI
             if (m_OnboardingGroup != null)
                 m_OnboardingGroup.alpha = m_OnboardingAlpha;
 
-            if (inPlace) RefreshTopPlacementState();
+            if (inPlace && !inViewRoom) RefreshTopPlacementState();
             else if (inRuler) RefreshTopRulerState();
             else if (inRoom) RefreshTopRoomState();
 
-            RefreshStatusAndAlerts(tool);
-            if (m_ShowCameraDebugCard) RefreshCameraGeoCard();
-            if (m_ShowSettingsPopover) RefreshSettingsPopover();
+            RefreshStatusAndAlerts(tool, inViewRoom);
+            if (showGeoCard) RefreshCameraGeoCard();
+            if (m_ShowSettingsPopover && !inViewRoom) RefreshSettingsPopover();
 
-            if (inPlace) RefreshPlacementDock();
+            if (inPlace && !inViewRoom) RefreshPlacementDock();
             else if (inRuler) RefreshRulerDock();
             else if (inRoom) RefreshRoomSetupDock();
 
-            if (inPlace && m_CatalogState == CatalogSheetState.Peek) RefreshCatalogPeekStrip();
-            if (inPlace && m_CatalogState == CatalogSheetState.Expanded) RefreshCatalogSheet();
+            if (inPlace && !inViewRoom && m_CatalogState == CatalogSheetState.Peek) RefreshCatalogPeekStrip();
+            if (inPlace && !inViewRoom && m_CatalogState == CatalogSheetState.Expanded) RefreshCatalogSheet();
             if (inPlace && m_ShowLayoutSheet) RefreshLayoutSheet();
         }
 
         private void RefreshTopPlacementState()
         {
-            // Lop 1B: Tat Che do Bao ve -> an A/B/C va nut REC cho man hinh thuong mai cuc thoang
+            // Thanh tren toi gian cho nguoi dung: A/B/C va REC chi hien khi bat Che do Thuc nghiem trong Cai dat
             bool running = metricsLogger != null && metricsLogger.IsTrialRunning;
             m_ModeSegmentedObj.SetActive(m_DefenseMode);
             m_BrandBadgeObj.SetActive(!m_DefenseMode);
@@ -2608,14 +2989,12 @@ namespace ARFurniture.UI
                 }
             }
 
-            // Nut gat nhanh GVHD (nen xanh #0A84FF thuan sac net khi bat, kinh mo khi tat)
-            m_DefenseBtnBg.sprite = m_DefenseMode ? m_Theme.PillSolid : m_Theme.GlassPill;
-            m_DefenseBtnBg.material = m_DefenseMode ? null : m_Theme.GlassBlurMaterial;
-            m_DefenseBtnBg.pixelsPerUnitMultiplier = ARFurnitureUITheme.CapsulePpu(35f);
-            m_DefenseBtnBg.color = m_DefenseMode ? ARFurnitureUITheme.AppleBlue : Color.white;
-            m_DefenseBtnLabel.color = Color.white;
-            if (m_DefenseBtnIcon != null)
-                m_DefenseBtnIcon.color = m_DefenseMode ? Color.white : ARFurnitureUITheme.Cyan;
+            if (m_ViewModeBtnBg != null && m_ViewModeBtnIcon != null)
+            {
+                bool hasItems = placementController != null && placementController.PlacedCount > 0;
+                m_ViewModeBtnBg.color = Color.white;
+                m_ViewModeBtnIcon.color = hasItems ? ARFurnitureUITheme.EmeraldBright : ARFurnitureUITheme.InkPrimary;
+            }
 
             if (running)
             {
@@ -2670,21 +3049,27 @@ namespace ARFurniture.UI
             m_RoomTopTitle.text = closed ? $"Phòng S · Đóng ({corners}g, {obs}v)" : $"Phòng S · {corners} góc · {obs} vùng";
             bool planesOn = placementController == null || placementController.ShowPlaneVisuals;
             m_RoomGridBg.color = planesOn ? new Color(0.65f, 0.96f, 0.86f, 1f) : Color.white;
-            m_RoomGeoBg.color = m_ShowCameraDebugCard ? new Color(0.65f, 0.90f, 1f, 1f) : Color.white;
+            if (m_RoomGeoBtnObj != null)
+                m_RoomGeoBtnObj.SetActive(m_DefenseMode);
+            if (m_RoomGeoBg != null)
+                m_RoomGeoBg.color = m_ShowCameraDebugCard ? new Color(0.65f, 0.90f, 1f, 1f) : Color.white;
         }
 
-        private void RefreshStatusAndAlerts(InteractionTool tool)
+        private void RefreshStatusAndAlerts(InteractionTool tool, bool inViewRoom)
         {
-            string statusTxt = BuildConciseStatusText(tool, out Color dotCol);
-            m_StatusDot.color = dotCol;
-            if (m_StatusLabel.text != statusTxt)
+            if (!inViewRoom)
             {
-                m_StatusLabel.text = statusTxt;
-                if (m_StatusPillRect != null)
-                    LayoutRebuilder.ForceRebuildLayoutImmediate(m_StatusPillRect);
+                string statusTxt = BuildConciseStatusText(tool, out Color dotCol);
+                m_StatusDot.color = dotCol;
+                if (m_StatusLabel.text != statusTxt)
+                {
+                    m_StatusLabel.text = statusTxt;
+                    if (m_StatusPillRect != null)
+                        LayoutRebuilder.ForceRebuildLayoutImmediate(m_StatusPillRect);
+                }
             }
 
-            string guide = m_SuppressEditorTrackingWarn ? "" : FurniturePlacementController.GetTrackingGuidanceText();
+            string guide = (m_SuppressEditorTrackingWarn || inViewRoom) ? "" : FurniturePlacementController.GetTrackingGuidanceText();
             bool hasGuide = !string.IsNullOrEmpty(guide);
             m_WarnPillObj.SetActive(hasGuide);
             if (hasGuide) m_WarnPillTxt.text = guide;
@@ -2707,21 +3092,21 @@ namespace ARFurniture.UI
                 if (arRuler != null && arRuler.HasMeasurement)
                     return "Đã đo xong · Xem gợi ý kích thước bên dưới";
                 if (arRuler != null && arRuler.HasPointAOnly)
-                    return "Đã chấm Điểm A · Chạm tiếp Điểm B (>= 5cm)";
-                return "Chạm lần lượt 2 mép khe trống để đo";
+                    return "Lia vòng tâm sang Điểm B rồi bấm + để chốt";
+                return "Ngắm vòng tâm vào Điểm A rồi bấm +";
             }
 
             if (tool == InteractionTool.RoomSetup)
             {
                 dotColor = ARFurnitureUITheme.Amber;
                 if (roomModel != null && roomModel.HasPendingSecondTap)
-                    return "Đã chấm Điểm 1 · Chạm tiếp góc đối diện";
+                    return "Đã chấm Điểm 1 · Lia sang góc đối diện rồi bấm +";
                 RoomSetupStep step = modeSwitcher != null ? modeSwitcher.CurrentRoomStep : RoomSetupStep.RoomCorners;
                 return step switch
                 {
-                    RoomSetupStep.RoomCorners => "Chạm các góc sàn thực rồi bấm Đóng phòng",
-                    RoomSetupStep.ForbiddenZone => "Chạm 2 góc chéo quanh đồ thật để khóa vùng",
-                    _ => "Chạm 2 điểm từ cửa vào giữ làn đi 0.9m"
+                    RoomSetupStep.RoomCorners => "Ngắm vòng tâm góc sàn rồi bấm + · Xong bấm Đóng",
+                    RoomSetupStep.ForbiddenZone => "Ngắm 2 góc chéo đồ thật rồi bấm + để khóa vùng",
+                    _ => "Ngắm 2 điểm từ cửa vào rồi bấm + giữ làn đi 0.9m"
                 };
             }
 
@@ -2816,15 +3201,61 @@ namespace ARFurniture.UI
             ARFurnitureUITheme.UpdateSwitchVisual(m_SwDim3D, gizmoOn);
             ARFurnitureUITheme.UpdateSwitchVisual(m_SwCamGeo, m_ShowCameraDebugCard);
 
-            m_Rot15Bg.color = !m_FineRotateMode ? Color.white : Color.clear;
-            m_Rot15Txt.color = !m_FineRotateMode ? ARFurnitureUITheme.InkDark : ARFurnitureUITheme.InkSecondary;
-            m_Rot1Bg.color = m_FineRotateMode ? Color.white : Color.clear;
-            m_Rot1Txt.color = m_FineRotateMode ? ARFurnitureUITheme.InkDark : ARFurnitureUITheme.InkSecondary;
+            if (m_SwCamGeoRowObj != null && m_SwCamGeoRowObj.activeSelf != m_DefenseMode)
+            {
+                m_SwCamGeoRowObj.SetActive(m_DefenseMode);
+                if (m_PopoverCardRect != null)
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(m_PopoverCardRect);
+            }
 
-            float fps = metricsLogger != null ? metricsLogger.RollingFps : 60f;
-            float fps1 = metricsLogger != null ? metricsLogger.ComputeFps1PercentLow() : 60f;
-            float ms = placementController != null ? placementController.LastEvaluation.SolveTimeMs : 0f;
-            m_PopoverTelemetryTxt.text = $"FPS {fps:F0} (1%: {fps1:F0}) · {ms:F1}ms · Vuốt 3 ngón: GVHD";
+            bool is90 = Mathf.Abs(m_RotateStepDeg - 90f) < 0.5f;
+            bool is1 = Mathf.Abs(m_RotateStepDeg - 1f) < 0.5f;
+            bool is15 = !is90 && !is1;
+
+            if (m_Rot90Bg != null)
+            {
+                m_Rot90Bg.color = is90 ? Color.white : Color.clear;
+                m_Rot90Txt.color = is90 ? ARFurnitureUITheme.InkDark : ARFurnitureUITheme.InkSecondary;
+            }
+            m_Rot15Bg.color = is15 ? Color.white : Color.clear;
+            m_Rot15Txt.color = is15 ? ARFurnitureUITheme.InkDark : ARFurnitureUITheme.InkSecondary;
+            m_Rot1Bg.color = is1 ? Color.white : Color.clear;
+            m_Rot1Txt.color = is1 ? ARFurnitureUITheme.InkDark : ARFurnitureUITheme.InkSecondary;
+
+            int placed = placementController != null ? placementController.PlacedCount : 0;
+            if (m_ClearAllPlacedTxt != null && m_ClearAllPlacedIc != null)
+            {
+                if (placed == 0)
+                {
+                    m_ClearAllPlacedTxt.text = "Xóa hết đồ đã đặt (0)";
+                    m_ClearAllPlacedTxt.color = ARFurnitureUITheme.InkMuted;
+                    m_ClearAllPlacedIc.color = ARFurnitureUITheme.InkMuted;
+                }
+                else if (m_PendingClearAllPlaced)
+                {
+                    m_ClearAllPlacedTxt.text = $"Bấm lại để xóa hết? ({placed} món)";
+                    m_ClearAllPlacedTxt.color = ARFurnitureUITheme.Coral;
+                    m_ClearAllPlacedIc.color = ARFurnitureUITheme.Coral;
+                }
+                else
+                {
+                    m_ClearAllPlacedTxt.text = $"Xóa hết đồ đã đặt ({placed} món)";
+                    m_ClearAllPlacedTxt.color = ARFurnitureUITheme.CoralBright;
+                    m_ClearAllPlacedIc.color = ARFurnitureUITheme.CoralBright;
+                }
+            }
+
+            if (m_DefenseMode)
+            {
+                float fps = metricsLogger != null ? metricsLogger.RollingFps : 60f;
+                float fps1 = metricsLogger != null ? metricsLogger.ComputeFps1PercentLow() : 60f;
+                float ms = placementController != null ? placementController.LastEvaluation.SolveTimeMs : 0f;
+                m_PopoverTelemetryTxt.text = $"FPS {fps:F0} (1%: {fps1:F0}) · {ms:F1}ms · Vuốt 3 ngón";
+            }
+            else
+            {
+                m_PopoverTelemetryTxt.text = "Vuốt 3 ngón: Bật/tắt chế độ Thực nghiệm";
+            }
         }
 
         private void RefreshPlacementDock()
@@ -2978,8 +3409,16 @@ namespace ARFurniture.UI
         {
             bool showCard = arRuler != null && arRuler.HasMeasurement && placementController != null;
             m_RulerFitCardObj.SetActive(showCard);
-            m_RulerCrosshairObj.SetActive(!showCard);
-            if (!showCard) return;
+            if (m_RulerActionRowObj != null) m_RulerActionRowObj.SetActive(showCard);
+            if (m_RulerAimBarObj != null) m_RulerAimBarObj.SetActive(!showCard);
+
+            if (!showCard)
+            {
+                bool hasA = arRuler != null && arRuler.HasPointAOnly;
+                if (m_RulerCancelABtnObj != null) m_RulerCancelABtnObj.SetActive(hasA);
+                if (m_RulerDropCaptionTxt != null) m_RulerDropCaptionTxt.text = hasA ? "Chấm điểm B" : "Chấm điểm A";
+                return;
+            }
 
             // Dong bo 100% chieu ngang khe do (PrimarySpanMeters) cho ca so to, dong goi y du/thieu cm va danh sach mau vua 1:1
             float spanM = arRuler.PrimarySpanMeters;
@@ -3083,6 +3522,27 @@ namespace ARFurniture.UI
                 m_RoomStepBgs[i].color = active ? ARFurnitureUITheme.Amber : Color.clear;
                 m_RoomStepLabels[i].color = active ? ARFurnitureUITheme.InkDark : ARFurnitureUITheme.InkSecondary;
             }
+
+            if (m_RoomDropBtnTxt != null)
+            {
+                bool pending2 = roomModel != null && roomModel.HasPendingSecondTap;
+                if (pending2)
+                    m_RoomDropBtnTxt.text = "Chấm điểm đối diện tại tâm";
+                else
+                    m_RoomDropBtnTxt.text = cur switch
+                    {
+                        RoomSetupStep.RoomCorners => "Chấm góc sàn tại tâm",
+                        RoomSetupStep.ForbiddenZone => "Chấm điểm vùng cấm tại tâm",
+                        _ => "Chấm điểm làn đi 0.9m tại tâm"
+                    };
+            }
+
+            bool canUndo = roomModel != null && roomModel.CanUndo;
+            if (m_RoomUndoBg != null && m_RoomUndoTxt != null)
+            {
+                m_RoomUndoBg.color = canUndo ? Color.white : new Color(1f, 1f, 1f, 0.45f);
+                m_RoomUndoTxt.color = canUndo ? ARFurnitureUITheme.InkPrimary : ARFurnitureUITheme.InkMuted;
+            }
         }
 
         private void RefreshCatalogSheet()
@@ -3104,31 +3564,156 @@ namespace ARFurniture.UI
         private void RefreshLayoutSheet()
         {
             if (placementController == null) return;
-            int ver = placementController.LayoutStorageVersion;
-            if (ver != m_LoadedLayoutVersion)
+            int placedCount = placementController.PlacedCount;
+            bool isTab0 = m_LayoutSheetTab == 0;
+
+            if (m_LayoutTab0Bg != null && m_LayoutTab0Txt != null)
             {
-                m_LoadedLayoutVersion = ver;
-                if (m_Slot1ThumbTex != null)
+                m_LayoutTab0Bg.color = isTab0 ? Color.white : Color.clear;
+                m_LayoutTab0Txt.color = isTab0 ? ARFurnitureUITheme.InkDark : ARFurnitureUITheme.InkSecondary;
+            }
+            if (m_LayoutTab1Bg != null && m_LayoutTab1Txt != null)
+            {
+                m_LayoutTab1Bg.color = !isTab0 ? Color.white : Color.clear;
+                m_LayoutTab1Txt.color = !isTab0 ? ARFurnitureUITheme.InkDark : ARFurnitureUITheme.InkSecondary;
+                m_LayoutTab1Txt.text = $"Danh sách đồ ({placedCount})";
+            }
+            if (m_LayoutSlotsPaneObj != null) m_LayoutSlotsPaneObj.SetActive(isTab0);
+            if (m_PlacedSummaryPaneObj != null) m_PlacedSummaryPaneObj.SetActive(!isTab0);
+
+            if (isTab0)
+            {
+                int ver = placementController.LayoutStorageVersion;
+                if (ver != m_LoadedLayoutVersion)
                 {
-                    if (Application.isPlaying) Destroy(m_Slot1ThumbTex);
-                    else DestroyImmediate(m_Slot1ThumbTex);
-                    m_Slot1ThumbTex = null;
+                    m_LoadedLayoutVersion = ver;
+                    if (m_Slot1ThumbTex != null)
+                    {
+                        if (Application.isPlaying) Destroy(m_Slot1ThumbTex);
+                        else DestroyImmediate(m_Slot1ThumbTex);
+                        m_Slot1ThumbTex = null;
+                    }
+                    if (m_Slot2ThumbTex != null)
+                    {
+                        if (Application.isPlaying) Destroy(m_Slot2ThumbTex);
+                        else DestroyImmediate(m_Slot2ThumbTex);
+                        m_Slot2ThumbTex = null;
+                    }
+                    m_Slot1ThumbTex = placementController.LoadLayoutSlotThumbnail(1);
+                    m_Slot2ThumbTex = placementController.LoadLayoutSlotThumbnail(2);
                 }
-                if (m_Slot2ThumbTex != null)
-                {
-                    if (Application.isPlaying) Destroy(m_Slot2ThumbTex);
-                    else DestroyImmediate(m_Slot2ThumbTex);
-                    m_Slot2ThumbTex = null;
-                }
-                m_Slot1ThumbTex = placementController.LoadLayoutSlotThumbnail(1);
-                m_Slot2ThumbTex = placementController.LoadLayoutSlotThumbnail(2);
+
+                if (m_PendingDeleteSlot != -1 && Time.realtimeSinceStartup > m_PendingDeleteExpiresAt)
+                    m_PendingDeleteSlot = -1;
+
+                UpdateSlotCard(placementController.GetLayoutSlotSummary(1), m_Slot1ThumbTex, m_Slot1Refs, m_PendingDeleteSlot == 1);
+                UpdateSlotCard(placementController.GetLayoutSlotSummary(2), m_Slot2ThumbTex, m_Slot2Refs, m_PendingDeleteSlot == 2);
+            }
+            else
+            {
+                RebuildPlacedSummaryListIfChanged();
+            }
+        }
+
+        private void RebuildPlacedSummaryListIfChanged()
+        {
+            if (placementController == null || m_PlacedSummaryContent == null) return;
+            placementController.GetPlacedItemsSummary(m_PlacedSummaryScratch);
+
+            System.Text.StringBuilder hb = new System.Text.StringBuilder(64);
+            hb.Append(m_PlacedSummaryScratch.Count);
+            for (int i = 0; i < m_PlacedSummaryScratch.Count; i++)
+            {
+                var it = m_PlacedSummaryScratch[i];
+                hb.Append('|').Append(it.ItemId).Append(':')
+                  .Append(Mathf.RoundToInt(it.ScaleRatio * 100f)).Append(':')
+                  .Append(it.IsSelected ? '1' : '0');
+            }
+            string hash = hb.ToString();
+            if (hash == m_LastPlacedSummaryHash) return;
+            m_LastPlacedSummaryHash = hash;
+
+            for (int i = m_PlacedSummaryContent.childCount - 1; i >= 0; i--)
+            {
+                GameObject ch = m_PlacedSummaryContent.GetChild(i).gameObject;
+                if (Application.isPlaying) Destroy(ch);
+                else DestroyImmediate(ch);
             }
 
-            if (m_PendingDeleteSlot != -1 && Time.realtimeSinceStartup > m_PendingDeleteExpiresAt)
-                m_PendingDeleteSlot = -1;
+            bool empty = m_PlacedSummaryScratch.Count == 0;
+            if (m_PlacedSummaryEmptyObj != null) m_PlacedSummaryEmptyObj.SetActive(empty);
+            if (empty) return;
 
-            UpdateSlotCard(placementController.GetLayoutSlotSummary(1), m_Slot1ThumbTex, m_Slot1Refs, m_PendingDeleteSlot == 1);
-            UpdateSlotCard(placementController.GetLayoutSlotSummary(2), m_Slot2ThumbTex, m_Slot2Refs, m_PendingDeleteSlot == 2);
+            for (int i = 0; i < m_PlacedSummaryScratch.Count; i++)
+            {
+                PlacedItemSummaryInfo info = m_PlacedSummaryScratch[i];
+                int capturedIndex = info.Index;
+                int pct = Mathf.RoundToInt(info.ScaleRatio * 100f);
+                bool isFull = Mathf.Abs(info.ScaleRatio - FurniturePlacementController.MaxScale) < 0.015f;
+
+                Image rowCard = m_Theme.CreateSlicedImage($"PlacedRow_{i}", m_PlacedSummaryContent, m_Theme.StudioCardBg, Color.white, 3.2f, false);
+                LayoutElement rle = rowCard.gameObject.AddComponent<LayoutElement>();
+                rle.minHeight = 72f;
+                rle.preferredHeight = 72f;
+
+                if (info.IsSelected)
+                {
+                    Image selBd = m_Theme.CreateSlicedImage("SelBorder", rowCard.rectTransform, m_Theme.RectBorder, ARFurnitureUITheme.Emerald, 3.2f, false);
+                    ARFurnitureUITheme.StretchFill(selBd.rectTransform, 1f, 1f, 1f, 1f);
+                }
+
+                Image thumbWrap = m_Theme.CreateSlicedImage("ThumbBg", rowCard.rectTransform, m_Theme.RectSolid, new Color(0.11f, 0.14f, 0.21f, 1f), 3.6f, false);
+                thumbWrap.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+                thumbWrap.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+                thumbWrap.rectTransform.pivot = new Vector2(0f, 0.5f);
+                thumbWrap.rectTransform.sizeDelta = new Vector2(54f, 54f);
+                thumbWrap.rectTransform.anchoredPosition = new Vector2(10f, 0f);
+
+                Image thumb = m_Theme.CreateSimpleImage("Thumb", thumbWrap.rectTransform, m_Theme.GetFurnitureThumb(info.ItemId), Color.white, true, false);
+                ARFurnitureUITheme.StretchFill(thumb.rectTransform, 4f, 4f, 4f, 4f);
+
+                Text title = m_Theme.CreateLabel("Title", rowCard.rectTransform, $"{i + 1}. {info.DisplayName}", 13, m_Theme.FontBold, ARFurnitureUITheme.InkPrimary);
+                title.rectTransform.anchorMin = new Vector2(0f, 1f);
+                title.rectTransform.anchorMax = new Vector2(1f, 1f);
+                title.rectTransform.pivot = new Vector2(0f, 1f);
+                title.rectTransform.offsetMin = new Vector2(74f, -35f);
+                title.rectTransform.offsetMax = new Vector2(-104f, -13f);
+
+                Vector3 d = info.ScaledDimensionsMeters;
+                Text dims = m_Theme.CreateLabel("Dims", rowCard.rectTransform, $"R {d.x:F2} × C {d.y:F2} × S {d.z:F2} m · {(isFull ? "1:1" : $"{pct}%")}", 11, m_Theme.FontMedium, isFull ? ARFurnitureUITheme.EmeraldBright : ARFurnitureUITheme.Amber);
+                dims.rectTransform.anchorMin = new Vector2(0f, 0f);
+                dims.rectTransform.anchorMax = new Vector2(1f, 0f);
+                dims.rectTransform.pivot = new Vector2(0f, 0f);
+                dims.rectTransform.offsetMin = new Vector2(74f, 14f);
+                dims.rectTransform.offsetMax = new Vector2(-104f, 36f);
+
+                Button selBtn = m_Theme.CreateSegmentButton("BtnSelect", rowCard.rectTransform, info.IsSelected ? "Đang sửa" : "Chọn", 10,
+                    info.IsSelected ? ARFurnitureUITheme.Emerald : ARFurnitureUITheme.AppleBlue, Color.white, () =>
+                {
+                    NotifyHudClick();
+                    m_ShowLayoutSheet = false;
+                    placementController?.SelectPlacedItemByIndex(capturedIndex);
+                }, out Image sbBg, out _, ARFurnitureUITheme.CapsulePpu(28f));
+                sbBg.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+                sbBg.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+                sbBg.rectTransform.pivot = new Vector2(1f, 0.5f);
+                sbBg.rectTransform.sizeDelta = new Vector2(56f, 28f);
+                sbBg.rectTransform.anchoredPosition = new Vector2(-42f, 0f);
+
+                m_Theme.CreateCircleIconButton("BtnDelItem", rowCard.rectTransform, "ic_trash", 28f, () =>
+                {
+                    NotifyHudClick();
+                    m_LastPlacedSummaryHash = "";
+                    placementController?.DeletePlacedItemByIndex(capturedIndex);
+                }, out Image dbBg, out Image dbIc, false);
+                dbBg.color = ARFurnitureUITheme.CoralSoft;
+                dbIc.color = ARFurnitureUITheme.CoralBright;
+                dbBg.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+                dbBg.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+                dbBg.rectTransform.pivot = new Vector2(1f, 0.5f);
+                dbBg.rectTransform.anchoredPosition = new Vector2(-8f, 0f);
+            }
+            LayoutRebuilder.ForceRebuildLayoutImmediate(m_PlacedSummaryContent);
         }
 
         private static void UpdateSlotCard(LayoutSlotSummary sum, Texture2D thumbTex, LayoutSlotVisualRefs r, bool pendingDelete)
@@ -3207,18 +3792,21 @@ namespace ARFurniture.UI
         // ---------------------------------------------------------------------
         private void UpdateFloatingWorldSpacePills()
         {
-            bool overlayBlocking = m_CatalogState == CatalogSheetState.Expanded || m_ShowLayoutSheet || m_ShowSettingsPopover;
+            bool inViewRoom = placementController != null && placementController.IsViewRoomMode;
+            bool overlayBlocking = inViewRoom || m_CatalogState == CatalogSheetState.Expanded || m_ShowLayoutSheet || m_ShowSettingsPopover;
             InteractionTool activeTool = modeSwitcher != null ? modeSwitcher.CurrentTool : InteractionTool.FurniturePlacement;
             bool inPlace = activeTool == InteractionTool.FurniturePlacement;
             bool inRuler = activeTool == InteractionTool.ARRuler;
 
             float scale = m_Canvas.scaleFactor > 0.01f ? m_Canvas.scaleFactor : 1f;
 
-            // 0. Nhan doan do 3D noi ngay tren day thuoc AR Ruler (dong bo dung PrimarySpanMeters)
-            if (!overlayBlocking && inRuler && arRuler != null && arRuler.HasMeasurement && arCamera != null && m_RulerWorldPillRect != null)
+            // 0. Nhan doan do 3D noi tren day thuoc AR Ruler (ca luc do xong lan luc keo day xem truoc live)
+            if (!overlayBlocking && inRuler && arRuler != null && arCamera != null && m_RulerWorldPillRect != null
+                && (arRuler.HasMeasurement || arRuler.HasLivePreview))
             {
-                m_RulerWorldPillTxt.text = $"{arRuler.PrimarySpanMeters:F2} m";
-                PositionWorldPill(m_RulerWorldPillRect, arRuler.MidpointWorld + Vector3.up * 0.09f, scale, 0.56f, 0.80f);
+                float span = arRuler.HasMeasurement ? arRuler.PrimarySpanMeters : arRuler.LivePreviewSpanMeters;
+                m_RulerWorldPillTxt.text = $"{span:F2} m";
+                PositionWorldPill(m_RulerWorldPillRect, arRuler.ActiveMidpointWorld + Vector3.up * 0.08f, scale, 0.34f, 0.80f);
             }
             else if (m_RulerWorldPillRect != null)
             {
@@ -3383,20 +3971,25 @@ namespace ARFurniture.UI
             float safeTopPx = Mathf.Max(0f, Screen.height - safe.yMax);
             float safeBotPx = Mathf.Max(0f, safe.yMin);
 
-            float topDp = 104f
-                + ((m_ShowCameraDebugCard && !m_ShowSettingsPopover) ? 126f : 0f)
-                + (m_WarnPillObj.activeSelf ? 44f : 0f)
-                + (m_ToastPillObj.activeSelf ? 44f : 0f);
+            bool inViewRoom = placementController.IsViewRoomMode;
+            float topDp = inViewRoom
+                ? (12f + (m_ToastPillObj.activeSelf ? 44f : 0f))
+                : (104f
+                    + ((m_DefenseMode && m_ShowCameraDebugCard && !m_ShowSettingsPopover) ? 126f : 0f)
+                    + (m_WarnPillObj.activeSelf ? 44f : 0f)
+                    + (m_ToastPillObj.activeSelf ? 44f : 0f));
 
             float botDp = 94f;
-            if (modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.ARRuler)
-                botDp = m_RulerFitCardObj.activeSelf ? 320f : 68f;
+            if (inViewRoom)
+                botDp = 64f;
+            else if (modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.ARRuler)
+                botDp = m_RulerFitCardObj.activeSelf ? 320f : 96f;
             else if (modeSwitcher != null && modeSwitcher.CurrentTool == InteractionTool.RoomSetup)
-                botDp = 118f;
+                botDp = 166f;
             else if (m_CatalogState == CatalogSheetState.Peek)
                 botDp = 200f;
             else if (m_TransformAnimT > 0.2f)
-                botDp = 148f;
+                botDp = 152f;
             else if (m_QuickTuneChipObj != null && m_QuickTuneChipObj.activeSelf)
                 botDp = 122f;
 

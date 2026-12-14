@@ -691,6 +691,64 @@ namespace ARFurniture.Editor
             }
         }
 
+        [Test]
+        public void UXUtilitiesV54_RulerDotSize_RoomUndo_ViewMode_AndSummary_Accurate()
+        {
+            // 1. Cham diem Thuoc do AR & Phong S nho gon (<= 2.0 cm, khong dung vong tron 11cm gay can tro)
+            Assert.LessOrEqual(ARRulerController.DotMarkerDiameterMeters, 0.020f, "Cham diem thuoc do AR phai nho <= 2cm");
+            Assert.LessOrEqual(RoomModelBuilder.RoomDotDiameterMeters, 0.020f, "Cham diem goc Phong S phai nho <= 2cm");
+
+            // 2. Kiem tra Hoan tac tung buoc (UndoLastAction) cua RoomModelBuilder: pending -> obstacle -> corner
+            GameObject go = new GameObject("TestUXV54");
+            try
+            {
+                RoomModelBuilder rb = go.AddComponent<RoomModelBuilder>();
+                Assert.IsFalse(rb.CanUndo);
+                rb.AddRoomCorner(new Vector3(0f, 0f, 0f));
+                rb.AddRoomCorner(new Vector3(3f, 0f, 0f));
+                rb.AddRoomCorner(new Vector3(3f, 0f, 3f));
+                Assert.AreEqual(3, rb.RoomCornerCount);
+                Assert.IsTrue(rb.CanUndo);
+
+                rb.AddForbiddenZoneFromCorners(new Vector3(0.5f, 0f, 0.5f), new Vector3(1.2f, 0f, 1.2f));
+                Assert.AreEqual(1, rb.StaticObstacleCount);
+
+                // Mo phong cham diem thu 1 cho vung cam tiep theo (pending)
+                Assert.IsFalse(rb.AddForbiddenZoneTap(new Vector3(2f, 0f, 2f)));
+                Assert.IsTrue(rb.HasPendingSecondTap);
+
+                // Hoan tac lan 1 -> huy pending tap
+                Assert.IsTrue(rb.UndoLastAction(out _));
+                Assert.IsFalse(rb.HasPendingSecondTap);
+                Assert.AreEqual(1, rb.StaticObstacleCount);
+
+                // Hoan tac lan 2 -> xoa vung cam vua tao
+                Assert.IsTrue(rb.UndoLastAction(out _));
+                Assert.AreEqual(0, rb.StaticObstacleCount);
+                Assert.AreEqual(3, rb.RoomCornerCount);
+
+                // Hoan tac lan 3 -> xoa goc phong cuoi cung
+                Assert.IsTrue(rb.UndoLastAction(out _));
+                Assert.AreEqual(2, rb.RoomCornerCount);
+
+                // 3. Kiem tra trang thai ViewRoomMode & danh sach tom tat cua FurniturePlacementController
+                FurniturePlacementController ctrl = go.AddComponent<FurniturePlacementController>();
+                Assert.IsFalse(ctrl.IsViewRoomMode);
+                ctrl.SetViewRoomMode(true);
+                Assert.IsTrue(ctrl.IsViewRoomMode);
+                ctrl.ToggleViewRoomMode();
+                Assert.IsFalse(ctrl.IsViewRoomMode);
+
+                var summary = new List<PlacedItemSummaryInfo>();
+                ctrl.GetPlacedItemsSummary(summary);
+                Assert.AreEqual(0, summary.Count);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         [MenuItem("AR Furniture/4. Run C# EditMode Self-Tests")]
         public static void RunEditModeSelfTestsBatch()
         {
@@ -714,6 +772,7 @@ namespace ARFurniture.Editor
                 (nameof(MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate), suite.MetricsLogger_ModeLock_ActiveTimer_AndRulerMinSpan_Accurate),
                 (nameof(SpatialGlassV51_WallLaserSegment_ShortfallCm_AndLayoutSnapshotSummary_Accurate), suite.SpatialGlassV51_WallLaserSegment_ShortfallCm_AndLayoutSnapshotSummary_Accurate),
                 (nameof(RealDeviceV53_FloorHeightGuard_MathRayGuard_AndRulerConsistency_Accurate), suite.RealDeviceV53_FloorHeightGuard_MathRayGuard_AndRulerConsistency_Accurate),
+                (nameof(UXUtilitiesV54_RulerDotSize_RoomUndo_ViewMode_AndSummary_Accurate), suite.UXUtilitiesV54_RulerDotSize_RoomUndo_ViewMode_AndSummary_Accurate),
             };
 
             int passed = 0;
